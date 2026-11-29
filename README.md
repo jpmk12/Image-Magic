@@ -382,6 +382,14 @@ program only. Your photos and settings are kept.
   pages** picks for you; you can also select photos on the Photos tab and use **🎁 Add to
   gift**. **Export zip for Shutterfly** writes full-size JPEG copies with all metadata removed,
   named in page order (00-Cover.jpg, 01-January.jpg, …) for upload to any print service.
+  A calendar's zip also carries `dates.csv` (birthdays with ages, holidays on their day, trip
+  anniversaries) to key into the calendar grid, and the README names any photo under 3000 px
+  that may print soft; the page shows ⚠ on those. Each page previews its first photo with the
+  print crop drawn on it, photos on a page can be reordered with ‹ ›, **One per year first**
+  spreads a through-the-years page across years, a month's birthday person is favoured when no
+  person is chosen, the cover is picked first with at most one photo per month, every page says
+  how many photos it can draw on, and **Duplicate…** copies a gift for the next person. The
+  Photos tab's 🎁 button goes straight to the gift you used last (▾ lists the others).
 - **Menus and dialogs that fit the window:** the trip and album pick-lists open upward when
   the action bar sits near the bottom of the window and scroll inside themselves when they
   are long, so nothing is cut off. Every dialog keeps its title, ✕ and its Apply / Export /

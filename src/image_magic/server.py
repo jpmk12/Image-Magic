@@ -479,7 +479,9 @@ def make_handler(app: App):
                     return self._json(200, gifts.detail(conn, int(q.get("id") or 0)))
                 if path == "/api/gifts/suggest":
                     from . import gifts
-                    return self._json(200, gifts.suggest(conn, int(q.get("id") or 0), int(q.get("slot") or 0), min(60, int(q.get("limit") or 24))))
+                    pid, slot = int(q.get("id") or 0), int(q.get("slot") or 0)
+                    return self._json(200, {"items": gifts.suggest(conn, pid, slot, min(60, int(q.get("limit") or 24))),
+                                            "total": gifts.candidate_count(conn, pid, slot)})
                 if path == "/api/albums/suggest":
                     from . import albumideas
                     return self._json(200, albumideas.suggest_for_album(conn, str(settings.db), int(q.get("album") or 0)))
@@ -1014,6 +1016,11 @@ def make_handler(app: App):
                             return self._json(200, {"added": gifts.add(conn, pid, int(data.get("slot") or 0), ids)})
                         elif action == "remove":
                             gifts.remove(conn, pid, ids)
+                        elif action == "move":
+                            gifts.move(conn, pid, int(data.get("slot") or 0), int(data.get("asset") or 0), int(data.get("delta") or 1))
+                        elif action == "copy":
+                            return self._json(200, {"id": gifts.duplicate(conn, pid, data.get("title"),
+                                                                          int(data["person"]) if data.get("person") else (0 if "person" in data else None))})
                         elif action == "reject":
                             gifts.reject(conn, pid, ids)
                         elif action == "forget-rejected":

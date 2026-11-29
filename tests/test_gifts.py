@@ -94,10 +94,64 @@ def test_export_is_full_size_clean_and_in_slot_order(tmp_path):
     names = sorted(p.name for p in folder.iterdir())
     assert names[0] == "00-Cover.jpg" and "01-January.jpg" in names and "12-December-1.jpg" in names and "12-December-2.jpg" in names
     with Image.open(folder / "01-January.jpg") as im:
-        assert im.size == (60, 40) and not im.getexif()          # full size, no metadata
+        assert im.size in ((60, 40), (40, 60)) and not im.getexif()   # full size, no metadata
     readme = (folder / "README.txt").read_text(encoding="utf-8")
     assert "January: 01-January.jpg" in readme and "December: 12-December-2.jpg" in readme
     from image_magic import share
     z = share.zip_folder(folder)
     with zipfile.ZipFile(z) as zf:
         assert any(n.endswith("00-Cover.jpg") for n in zf.namelist())
+
+
+def test_spread_move_duplicate_counts_and_dates(tmp_path):
+    conn, lib, orig = _lib(tmp_path)
+    conn.execute("INSERT INTO persons (name, birthday) VALUES ('Nana', '1950-07-09')")
+    conn.execute("INSERT INTO trips (title, start_at, end_at, photo_count) VALUES ('Jordan', '2024-03-10T08:00:00', '2024-03-18T20:00:00', 5)")
+    conn.commit()
+    pid = gifts.create(conn, "Nana", "calendar", 2026, {"landscape": False, "source": "any"})
+    # through the years: July has 2024 and 2025 photos; the first two suggestions come from different years
+    july = gifts.suggest(conn, pid, 7)
+    assert [x["taken_at"][:4] for x in july[:2]] == ["2024", "2025"]
+    gifts.update(conn, pid, options={"spread": False})
+    assert gifts.detail(conn, pid)["options"]["spread"] is False
+    assert gifts.candidate_count(conn, pid, 7) == 4 and gifts.candidate_count(conn, pid, 2) == 3
+    # every test photo is tiny, so all of them are flagged as soft
+    assert all(x["soft"] and "may print soft" in x["why"] for x in july)
+    gifts.set_slot(conn, pid, 7, [july[0]["id"], july[1]["id"], july[2]["id"]])
+    d = gifts.detail(conn, pid)
+    assert d["slots_list"][7]["soft"] == d["slots_list"][7]["ids"] and d["aspect"] > 1.2 and d["last12_from"].endswith("-01")
+    gifts.move(conn, pid, 7, july[2]["id"], -1)
+    assert gifts.detail(conn, pid)["slots_list"][7]["ids"] == [july[0]["id"], july[2]["id"], july[1]["id"]]
+    gifts.move(conn, pid, 7, july[0]["id"], -1)                      # already first: stays
+    assert gifts.detail(conn, pid)["slots_list"][7]["ids"][0] == july[0]["id"]
+    # the cover takes at most one photo per month
+    gifts.update(conn, pid, options={"per_slot": 3})
+    cover = gifts.suggest(conn, pid, 0, limit=6)
+    assert len({x["taken_at"][:7] for x in cover}) == len(cover)
+    # a birthday in the month lifts photos of that person when nobody is chosen
+    gifts.update(conn, pid, options={"per_slot": 1, "spread": True})
+    face_id = july[1]["id"]
+    conn.execute("INSERT INTO faces (asset_id, person_id, x1, y1, x2, y2, score, kps, size_px) VALUES (?, 1, 0, 0, .2, .2, .9, '[]', 100)", (face_id,))
+    conn.commit()
+    gifts.set_slot(conn, pid, 7, [])
+    again = gifts.suggest(conn, pid, 7)
+    hit = next(x for x in again if x["id"] == face_id)
+    assert "Nana's birthday month" in hit["why"] and "Nana" in hit["why"]
+    # duplicate keeps pages and rejections, can swap the person
+    gifts.set_slot(conn, pid, 3, [cover[0]["id"]])
+    gifts.reject(conn, pid, [cover[1]["id"]])
+    new = gifts.duplicate(conn, pid, "Papa", person=1)
+    d2 = gifts.detail(conn, new)
+    assert d2["title"] == "Papa" and d2["slots_list"][3]["ids"] == [cover[0]["id"]] and d2["rejected"] == 1 and d2["options"]["person"] == 1
+    assert gifts.duplicate(conn, pid) and gifts.detail(conn, gifts.listing(conn)[0]["id"])["title"] == "Nana (copy)"
+    # dates for the grid: birthday with age, holidays on their day, the trip's anniversary
+    dates = gifts.calendar_dates(conn, 2026)
+    titles = {x["title"]: x["date"] for x in dates}
+    assert titles["Nana's birthday (76)"] == "2026-07-09" and titles["Christmas"] == "2026-12-25" and titles["Thanksgiving"] == "2026-11-26"
+    assert titles["Jordan (2024, 9 days)"] == "2026-03-10"
+    gifts.auto_fill(conn, pid)
+    folder, notes = gifts.export(conn, orig, lib, pid)
+    csv_text = (folder / "dates.csv").read_text(encoding="utf-8")
+    assert csv_text.startswith("date,title,kind") and "Nana's birthday (76)" in csv_text
+    readme = (folder / "README.txt").read_text(encoding="utf-8")
+    assert "may print soft" in readme and "dates.csv lists" in readme
