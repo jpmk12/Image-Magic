@@ -326,6 +326,25 @@
   .lb aside a.edit { color: #98a2b3; font-size: 12px; margin-left: 6px; }
   /* ---- memories */
   .mem-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .gift-wrap { display: flex; gap: 18px; align-items: flex-start; }
+  .gift-slots { width: 210px; flex: none; display: flex; flex-direction: column; gap: 4px; max-height: 62vh; overflow: auto; }
+  .gift-slot { display: flex; gap: 8px; align-items: center; background: none; border: 1px solid var(--line); border-radius: 10px; padding: 4px 8px; text-align: left; cursor: pointer; color: var(--text); font: inherit; }
+  .gift-slot:hover { background: var(--soft); }
+  .gift-slot.active { border-color: var(--accent); background: var(--accent-soft); }
+  .gift-slot.empty .lbl { color: var(--muted); }
+  .gift-slot img { width: 40px; height: 40px; object-fit: cover; border-radius: 6px; background: var(--soft); flex: none; }
+  .gift-slot .n { margin-left: auto; font-size: 12px; color: var(--muted); }
+  .gift-main { flex: 1; min-width: 0; }
+  .gtile { position: relative; width: 124px; }
+  .gtile .tile { width: 124px; }
+  .gtile .acts { position: absolute; top: 4px; right: 4px; display: flex; gap: 4px; z-index: 2; }
+  .gtile .acts button { width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgba(0,0,0,.62); color: #fff; cursor: pointer; font-size: 15px; line-height: 1; }
+  .gtile .acts button:hover { background: var(--accent); }
+  .gtile .cap { font-size: 11px; color: var(--muted); line-height: 1.3; margin-top: 3px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .gift-pending { background: var(--accent-soft); color: var(--accent); border-radius: 10px; padding: 8px 12px; margin: 6px 0 10px; }
+  html.phone .gift-wrap { flex-direction: column; }
+  html.phone .gift-slots { width: 100%; flex-direction: row; flex-wrap: wrap; max-height: none; }
+  html.phone .gift-slot img { display: none; }
   .mem-row .tile { width: 120px; flex: none; }
   .hol { padding: 10px 0; border-top: 1px solid var(--line); }
   .hol:first-child { border-top: 0; padding-top: 0; }
@@ -643,6 +662,7 @@
       <button class="btn" id="sel-notrip">Not part of a trip</button>
       <button class="btn" id="sel-album">Add to album…</button>
       <button class="btn" id="sel-loc">📍 Set location…</button>
+      <button class="btn" id="sel-gift">🎁 Add to gift…</button>
       <button class="btn" id="sel-trash">🗑 Trash</button>
       <button class="btn" id="sel-done">Done</button>
     </div>
@@ -818,6 +838,13 @@
     </div>
     <div class="trips" id="albums"></div>
     <p class="muted small" id="albums-empty" style="display:none">No albums yet. Add photos from the viewer, or filter the Photos tab and click <b>Save as album</b>.</p>
+    <div class="row" style="justify-content:space-between;margin:28px 0 8px">
+      <h2 style="margin:0">Gifts</h2>
+      <div class="row"><button class="btn" id="gift-new">+ New gift</button>
+        <span class="muted small">Calendars, photo books and keepsakes. The app suggests photos for every page; you pick, then export a zip ready to upload to Shutterfly or any print service.</span></div>
+    </div>
+    <div class="trips" id="gifts"></div>
+    <p class="muted small" id="gifts-empty" style="display:none">No gifts yet. Start a calendar for next year and let the app fill the months with the best photo from each one.</p>
     <h2 style="margin:28px 0 0">Trips</h2>
     <p class="muted small">Trips are found automatically: photos taken more than 100 km from home, grouped by date.</p>
     <div class="trips" id="trips"></div>
@@ -1142,6 +1169,45 @@
     <div class="row dlg-foot" style="margin-top:14px;justify-content:flex-end"><span class="small" id="loc-note" style="margin-right:auto;color:var(--accent)"></span><button class="btn primary" id="loc-apply">Apply</button></div>
   </div>
 </div>
+<div class="story share hidden" id="gift-new-dlg">
+  <div class="card" style="width:min(520px,100%)">
+    <div class="row dlg-head" style="justify-content:space-between"><h2 style="margin:0">New gift</h2><button class="btn" id="gnew-close">✕</button></div>
+    <label class="small">What are you making?<br><select id="gnew-kind" style="width:100%;margin-top:4px"><option value="calendar">Wall calendar (cover + 12 months)</option><option value="book">Photo book (20 pages, add more any time)</option><option value="collage">Collage print (9 photos)</option><option value="mug">Mug (4 photos)</option><option value="ornament">Ornament (2 photos)</option><option value="card">Card (4 photos)</option></select></label>
+    <div class="row" style="margin-top:10px;gap:12px">
+      <label class="small" style="flex:1">Year<br><input type="number" id="gnew-year" min="2000" max="2100" style="width:100%;margin-top:4px"></label>
+      <label class="small" style="flex:2">Name (optional)<br><input type="text" id="gnew-title" placeholder="Grandma's calendar" style="width:100%;margin-top:4px"></label>
+    </div>
+    <label class="small" style="display:block;margin-top:10px">Mostly photos of<br><select id="gnew-person" style="width:100%;margin-top:4px"><option value="">Anyone</option></select></label>
+    <p class="small muted" id="gnew-hint" style="margin:10px 0 0">A calendar for next year draws on this year's photos, one landscape photo per month. You can change all of that afterwards.</p>
+    <div class="row dlg-foot" style="margin-top:14px;justify-content:flex-end"><button class="btn primary" id="gnew-go">Create and suggest photos</button></div>
+  </div>
+</div>
+<div class="story share hidden" id="gift-dlg">
+  <div class="card" style="width:min(1100px,100%)">
+    <div class="row dlg-head" style="justify-content:space-between"><h2 id="gift-title" style="margin:0;cursor:pointer" title="Click to rename">Gift</h2><button class="btn" id="gift-close">✕</button></div>
+    <div class="row" style="gap:10px;margin:4px 0 10px;align-items:flex-end">
+      <label class="small">Photos from<br><select id="gift-source" style="margin-top:4px"><option value="last12">The last 12 months</option><option value="any">Any year (through the years)</option></select></label>
+      <label class="small">Mostly of<br><select id="gift-person" style="margin-top:4px"><option value="">Anyone</option></select></label>
+      <label class="small">Per page<br><select id="gift-per" style="margin-top:4px"><option>1</option><option>2</option><option>3</option><option>4</option><option>6</option></select></label>
+      <label class="small" style="display:flex;gap:6px;align-items:center;padding-bottom:6px"><input type="checkbox" id="gift-land"> Landscape only</label>
+      <span style="flex:1"></span>
+      <button class="btn primary" id="gift-auto" title="Put the top suggestion(s) on every page that is still empty">✨ Fill empty pages</button>
+      <button class="btn" id="gift-redo" title="Clear every page and pick again">Start over</button>
+      <button class="btn" id="gift-grow" title="Add four more pages">+ Pages</button>
+    </div>
+    <div class="gift-pending hidden" id="gift-pending"></div>
+    <div class="gift-wrap">
+      <div class="gift-slots" id="gift-slots"></div>
+      <div class="gift-main" id="gift-main"></div>
+    </div>
+    <div class="row dlg-foot" style="margin-top:14px;justify-content:flex-end">
+      <span class="small" id="gift-note" style="margin-right:auto"></span>
+      <button class="btn" id="gift-forget" style="display:none">Offer rejected photos again</button>
+      <button class="btn" id="gift-delete">Delete gift</button>
+      <button class="btn primary" id="gift-export" title="Full-size JPEGs named in page order, all metadata removed, zipped">⬇ Export zip for Shutterfly</button>
+    </div>
+  </div>
+</div>
 <div class="story share hidden" id="place-dlg">
   <div class="card" style="width:min(960px,100%)">
     <div class="row dlg-head" style="justify-content:space-between"><h2 id="place-title" style="margin:0"></h2><button class="btn" id="place-close">✕</button></div>
@@ -1293,7 +1359,7 @@ function showTab(name) {
   document.querySelector("main").classList.toggle("wide", ["photos", "trips", "map", "organize"].includes(name));
   if (name === "settings") loadSettings();
   if (name === "photos") ensurePhotos();
-  if (name === "trips") { loadTrips(); loadEvents(); loadAlbums(); }
+  if (name === "trips") { loadTrips(); loadEvents(); loadAlbums(); loadGifts(); }
   if (name === "organize") loadOrganize();
   if (name === "home") refresh.stamp = null;
   if (name === "people") loadPeople();
@@ -2188,6 +2254,14 @@ $("#sel-album").onclick = async ev => {
   items.push("-", { label: "New album…", run: async () => { const n = prompt("Album name:"); if (n && n.trim()) { await api("/api/albums/create", { title: n, kind: "manual", ids: selIds() }).catch(e => toast(e.message)); toast("Album made"); setSelectMode(false); } } });
   showMenu(anchor, items);
 };
+$("#sel-gift").onclick = async ev => {
+  if (!sel.ids.size) return toast("Tick some photos first.");
+  const anchor = ev.currentTarget, list = await api("/api/gifts").catch(() => []);
+  const items = [{ head: `Put ${sel.ids.size} photos in…` }];
+  for (const g of list.slice(0, 10)) items.push({ label: `${g.title} · ${g.kind_label}`, run: () => openGift(g.id, selIds()) });
+  items.push("-", { label: "A new gift…", run: () => openGiftNew(selIds()) });
+  showMenu(anchor, items);
+};
 $("#sel-loc").onclick = () => { if (!sel.ids.size) return toast("Tick some photos first."); openLocation(selIds(), `${sel.ids.size} photos`); };
 $("#sel-trash").onclick = async () => {
   if (!sel.ids.size) return toast("Tick some photos first.");
@@ -2681,6 +2755,149 @@ $("#loc-apply").onclick = async () => {
     if (!$("#tab-organize").classList.contains("hidden")) loadOrganize(); if (lbIndex >= 0) openLightbox(lbIndex, lbItems === grid.items ? undefined : lbItems);
   } catch (e) { $("#loc-note").textContent = e.message; }
 };
+
+// ---- gifts: calendars, books and keepsakes picked with the app's suggestions
+const gd = { id: null, data: null, slot: 0, sugg: {}, limit: {}, pending: null, people: null, years: null };
+async function giftLists() {
+  if (!gd.people) gd.people = (await api("/api/people").catch(() => [])).filter(p => p.name);
+  if (!gd.years) { const f = await api("/api/facets").catch(() => null); gd.years = f ? f.years.map(y => y.year) : []; }
+  for (const id of ["#gnew-person", "#gift-person"]) { const el = $(id); const keep = el.value; el.replaceChildren(new Option("Anyone", "")); for (const p of gd.people) el.append(new Option(p.name, p.id)); el.value = keep; }
+  const src = $("#gift-source"); const keep = src.value; src.replaceChildren(new Option("The last 12 months", "last12"), new Option("Any year (through the years)", "any"));
+  for (const y of gd.years) src.append(new Option(`${y}`, `year:${y}`)); src.value = keep;
+}
+async function loadGifts() {
+  const list = await api("/api/gifts").catch(() => []);
+  $("#gifts-empty").style.display = list.length ? "none" : "";
+  $("#gifts").replaceChildren(...list.map(g => {
+    const b = document.createElement("button"); b.className = "trip";
+    const img = document.createElement("img"); img.loading = "lazy"; img.alt = ""; if (g.cover_id) img.src = media("thumb", g.cover_id);
+    const body = document.createElement("div"); body.className = "body";
+    const title = document.createElement("div"); title.className = "t"; title.textContent = g.title;
+    const sub = document.createElement("div"); sub.className = "muted small";
+    sub.textContent = `${g.kind_label}${g.year ? " " + g.year : ""} · ${g.filled} of ${g.slots} pages filled · ${fmt(g.photo_count)} photos`;
+    body.append(title, sub); b.append(img, body); b.onclick = () => openGift(g.id);
+    const mk = (label, fn, cls) => { const x = document.createElement("button"); x.className = "btn" + (cls ? " " + cls : ""); x.textContent = label; x.style.margin = "0 14px 12px"; x.onclick = ev => { ev.stopPropagation(); fn(); }; return x; };
+    const row = document.createElement("div"); row.className = "row";
+    row.append(mk("Open", () => openGift(g.id), "primary"), mk("⬇ Export zip", () => giftExport(g.id)),
+      mk("Delete", async () => { if (confirm(`Delete "${g.title}"? The photos stay in your library.`)) { await api("/api/gifts/delete", { id: g.id }).catch(e => toast(e.message)); loadGifts(); } }));
+    b.append(row); return b;
+  }));
+}
+function openGiftNew(pending) {
+  gd.pending = pending || null; giftLists();
+  const k = $("#gnew-kind"); $("#gnew-year").value = new Date().getFullYear() + (k.value === "calendar" ? 1 : 0); $("#gnew-title").value = "";
+  $("#gift-new-dlg").classList.remove("hidden");
+}
+$("#gift-new").onclick = () => openGiftNew(null);
+$("#gnew-kind").onchange = () => { const cal = $("#gnew-kind").value === "calendar"; $("#gnew-year").value = new Date().getFullYear() + (cal ? 1 : 0);
+  $("#gnew-hint").textContent = cal ? "A calendar for next year draws on this year's photos, one landscape photo per month. You can change all of that afterwards." : "Pages draw on the last 12 months by default; change the source, the person and photos per page once it is made."; };
+$("#gnew-close").onclick = () => $("#gift-new-dlg").classList.add("hidden");
+$("#gnew-go").onclick = async () => {
+  try {
+    const r = await api("/api/gifts/create", { kind: $("#gnew-kind").value, year: +$("#gnew-year").value || null, title: $("#gnew-title").value, options: { person: $("#gnew-person").value || null } });
+    $("#gift-new-dlg").classList.add("hidden"); loadGifts();
+    const pending = gd.pending; if (!pending) await api("/api/gifts/auto", { id: r.id }).catch(() => {});
+    openGift(r.id, pending);
+  } catch (e) { toast(e.message); }
+};
+async function openGift(id, pending) {
+  gd.id = id; gd.pending = pending && pending.length ? pending : null; gd.sugg = {}; gd.limit = {}; gd.slot = 0;
+  await giftLists(); await giftRefresh(); $("#gift-dlg").classList.remove("hidden");
+}
+async function giftRefresh(keepSugg) {
+  try { gd.data = await api(`/api/gifts/detail?id=${gd.id}`); } catch (e) { return toast(e.message); }
+  if (!keepSugg) gd.sugg = {};
+  const d = gd.data, o = d.options;
+  $("#gift-title").textContent = d.title + (d.year ? ` · ${d.kind_label} ${d.year}` : ` · ${d.kind_label}`);
+  if (![...$("#gift-source").options].some(x => x.value === o.source)) $("#gift-source").append(new Option(o.source.replace("year:", ""), o.source));
+  $("#gift-source").value = o.source; $("#gift-person").value = o.person || ""; $("#gift-per").value = String(o.per_slot); $("#gift-land").checked = !!o.landscape;
+  $("#gift-grow").style.display = d.can_grow ? "" : "none"; $("#gift-forget").style.display = d.rejected ? "" : "none";
+  $("#gift-forget").textContent = `Offer ${d.rejected} rejected photo${d.rejected === 1 ? "" : "s"} again`;
+  const pend = $("#gift-pending"); pend.classList.toggle("hidden", !gd.pending);
+  if (gd.pending) pend.textContent = `${gd.pending.length} photos from your selection: click a page on the left to put them there.`;
+  if (gd.slot >= d.slots) gd.slot = 0;
+  renderGiftSlots(); renderGiftSlot();
+}
+function renderGiftSlots() {
+  const d = gd.data;
+  $("#gift-slots").replaceChildren(...d.slots_list.map(s => {
+    const b = document.createElement("button"); b.className = "gift-slot" + (s.slot === gd.slot ? " active" : "") + (s.ids.length ? "" : " empty");
+    const img = document.createElement("img"); img.alt = ""; if (s.ids[0]) img.src = media("thumb", s.ids[0]);
+    const lbl = document.createElement("span"); lbl.className = "lbl"; lbl.textContent = s.label;
+    const n = document.createElement("span"); n.className = "n"; n.textContent = s.ids.length ? `${s.ids.length}` : "empty";
+    b.append(img, lbl, n);
+    b.onclick = async () => {
+      gd.slot = s.slot;
+      if (gd.pending) { const ids = gd.pending; gd.pending = null; await api("/api/gifts/add", { id: gd.id, slot: s.slot, ids }).catch(e => toast(e.message)); setSelectMode(false); toast(`Added to ${s.label}`); return giftRefresh(); }
+      renderGiftSlots(); renderGiftSlot();
+    };
+    return b;
+  }));
+}
+function giftTile(it, list, i, acts, cap) {
+  const w = document.createElement("div"); w.className = "gtile";
+  const t = tileFor(it, list, i); t.title = "Click to see it full size";
+  const a = document.createElement("div"); a.className = "acts";
+  for (const [txt, title, fn] of acts) { const x = document.createElement("button"); x.textContent = txt; x.title = title; x.onclick = ev => { ev.stopPropagation(); fn(); }; a.append(x); }
+  w.append(t, a);
+  if (cap) { const c = document.createElement("div"); c.className = "cap"; c.textContent = cap; w.append(c); }
+  return w;
+}
+async function renderGiftSlot() {
+  const d = gd.data, s = d.slots_list[gd.slot], main = $("#gift-main"); main.replaceChildren();
+  const h = document.createElement("h3"); h.style.margin = "0 0 6px"; h.textContent = `${s.label} · ${s.ids.length ? `${s.ids.length} chosen` : "nothing chosen yet"}`;
+  const nav = document.createElement("div"); nav.className = "row"; nav.style.marginBottom = "8px";
+  const prev = document.createElement("button"); prev.className = "btn"; prev.textContent = "← Previous"; prev.disabled = gd.slot === 0; prev.onclick = () => { gd.slot--; renderGiftSlots(); renderGiftSlot(); };
+  const next = document.createElement("button"); next.className = "btn"; next.textContent = "Next page →"; next.disabled = gd.slot >= d.slots - 1; next.onclick = () => { gd.slot++; renderGiftSlots(); renderGiftSlot(); };
+  const fromSel = document.createElement("button"); fromSel.className = "btn"; fromSel.textContent = "Pick from the Photos tab"; fromSel.title = "Close this, select photos on the Photos tab, then use 🎁 Add to gift";
+  fromSel.onclick = () => { $("#gift-dlg").classList.add("hidden"); showTab("photos"); toast("Select photos, then click 🎁 Add to gift in the bar."); };
+  nav.append(prev, next, fromSel); main.append(h, nav);
+  const chosenList = s.ids.map(id => ({ id, kind: "photo" }));
+  const chosen = document.createElement("div"); chosen.className = "mem-row"; chosen.id = "gift-chosen"; chosen.style.marginBottom = "14px";
+  if (!s.ids.length) { const e = document.createElement("p"); e.className = "small muted"; e.textContent = "Add a photo from the suggestions below, or use ✨ Fill empty pages."; chosen.append(e); }
+  s.ids.forEach((id, i) => chosen.append(giftTile(chosenList[i], chosenList, i, [
+    ["✕", "Take it off this page", async () => { await api("/api/gifts/remove", { id: gd.id, ids: [id] }).catch(e => toast(e.message)); giftRefresh(); }],
+  ], s.ids.length > 1 ? `#${i + 1}` : "")));
+  main.append(chosen);
+  const sh = document.createElement("div"); sh.className = "row"; sh.style.justifyContent = "space-between";
+  const st = document.createElement("div"); st.innerHTML = "<b>Suggestions</b> <span class='small muted'>best first · ＋ adds it · 🚫 means never for this gift</span>";
+  const more = document.createElement("button"); more.className = "btn"; more.textContent = "Show more"; more.onclick = () => { gd.limit[gd.slot] = (gd.limit[gd.slot] || 12) + 24; delete gd.sugg[gd.slot]; renderGiftSlot(); };
+  sh.append(st, more); main.append(sh);
+  const row = document.createElement("div"); row.className = "mem-row"; row.id = "gift-sugg"; row.style.marginTop = "8px"; main.append(row);
+  const limit = gd.limit[gd.slot] || 12;
+  if (!gd.sugg[gd.slot]) { const w = document.createElement("p"); w.className = "small muted"; w.textContent = "Looking…"; row.append(w);
+    try { gd.sugg[gd.slot] = await api(`/api/gifts/suggest?id=${gd.id}&slot=${gd.slot}&limit=${limit}`); } catch (e) { w.textContent = e.message; return; } }
+  if (s !== gd.data.slots_list[gd.slot]) return;   // the page changed while we were looking
+  const sugg = gd.sugg[gd.slot]; row.replaceChildren();
+  if (!sugg.length) { const e = document.createElement("p"); e.className = "small muted"; e.textContent = "Nothing left to suggest here. Widen the source above (another year, or any year), untick Landscape only, or pick from the Photos tab."; row.append(e); }
+  const list = sugg.map(x => ({ id: x.id, kind: "photo" }));
+  sugg.forEach((x, i) => row.append(giftTile(list[i], list, i, [
+    ["＋", "Use it on this page", async () => { await api("/api/gifts/add", { id: gd.id, slot: gd.slot, ids: [x.id] }).catch(e => toast(e.message)); gd.sugg[gd.slot] = sugg.filter(y => y.id !== x.id); giftRefresh(true); }],
+    ["🚫", "Not for this gift", async () => { await api("/api/gifts/reject", { id: gd.id, ids: [x.id] }).catch(e => toast(e.message)); gd.sugg[gd.slot] = sugg.filter(y => y.id !== x.id); giftRefresh(true); }],
+  ], `${(x.taken_at || "").slice(0, 10)}${x.why ? " · " + x.why : ""}`)));
+}
+async function giftSetOptions(opts) { await api("/api/gifts/update", { id: gd.id, options: opts }).catch(e => toast(e.message)); giftRefresh(); }
+$("#gift-source").onchange = () => giftSetOptions({ source: $("#gift-source").value });
+$("#gift-person").onchange = () => giftSetOptions({ person: $("#gift-person").value || null });
+$("#gift-per").onchange = () => giftSetOptions({ per_slot: +$("#gift-per").value });
+$("#gift-land").onchange = () => giftSetOptions({ landscape: $("#gift-land").checked });
+$("#gift-auto").onclick = async () => { $("#gift-note").textContent = "Picking…"; try { const r = await api("/api/gifts/auto", { id: gd.id }); $("#gift-note").textContent = r.filled ? `${r.filled} pages filled.` : "Every page already has a photo."; } catch (e) { $("#gift-note").textContent = e.message; } giftRefresh(); };
+$("#gift-redo").onclick = async () => { if (!confirm("Clear every page and pick again with the current settings?")) return; $("#gift-note").textContent = "Picking…"; try { const r = await api("/api/gifts/auto", { id: gd.id, replace: true }); $("#gift-note").textContent = `${r.filled} pages filled.`; } catch (e) { $("#gift-note").textContent = e.message; } giftRefresh(); };
+$("#gift-grow").onclick = async () => { await api("/api/gifts/update", { id: gd.id, slots: gd.data.slots + 4 }).catch(e => toast(e.message)); giftRefresh(true); };
+$("#gift-forget").onclick = async () => { await api("/api/gifts/forget-rejected", { id: gd.id }).catch(e => toast(e.message)); giftRefresh(); };
+$("#gift-title").onclick = async () => { const n = prompt("Name this gift:", gd.data.title); if (n && n.trim()) { await api("/api/gifts/update", { id: gd.id, title: n }).catch(e => toast(e.message)); giftRefresh(true); loadGifts(); } };
+$("#gift-delete").onclick = async () => { if (!confirm(`Delete "${gd.data.title}"? The photos stay in your library.`)) return; await api("/api/gifts/delete", { id: gd.id }).catch(e => toast(e.message)); $("#gift-dlg").classList.add("hidden"); loadGifts(); };
+$("#gift-close").onclick = () => { $("#gift-dlg").classList.add("hidden"); gd.pending = null; loadGifts(); };
+async function giftExport(id) {
+  const note = $("#gift-note"); if (id === gd.id) note.textContent = "Exporting full-size copies…"; else toast("Exporting…");
+  try {
+    const r = await api("/api/gifts/export", { id });
+    downloadExport(r.file);
+    const msg = `Zip ready: ${r.file}. Upload its photos to Shutterfly; they sort in page order.${r.notes.length ? " Skipped: " + r.notes.join("; ") : ""}`;
+    if (id === gd.id) note.textContent = msg; else toast(msg);
+  } catch (e) { if (id === gd.id) note.textContent = e.message; else toast(e.message); }
+}
+$("#gift-export").onclick = () => giftExport(gd.id);
 
 // ---- timeline
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

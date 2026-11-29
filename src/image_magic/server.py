@@ -385,7 +385,7 @@ def make_handler(app: App):
                     return self._json(200, app.jobs.log_since(since))
                 if path.startswith(("/api/photos", "/api/photo/", "/api/facets", "/api/trips", "/api/replay",
                                     "/api/map", "/api/people", "/api/timeline", "/api/story", "/api/memories",
-                                    "/api/shuffle", "/api/similar/", "/api/review", "/api/context/", "/api/curate/", "/api/events", "/api/home", "/api/voice/", "/api/compare/", "/api/flying", "/api/book", "/api/review-queue", "/api/family", "/api/cleanup", "/api/albums", "/api/places/", "/api/daily", "/api/ids", "/api/inbox", "/api/bursts", "/api/trash", "/api/holidays", "/api/learning", "/media/")):
+                                    "/api/shuffle", "/api/similar/", "/api/review", "/api/context/", "/api/curate/", "/api/events", "/api/home", "/api/voice/", "/api/compare/", "/api/flying", "/api/book", "/api/review-queue", "/api/family", "/api/cleanup", "/api/albums", "/api/places/", "/api/daily", "/api/ids", "/api/inbox", "/api/bursts", "/api/trash", "/api/holidays", "/api/learning", "/api/gifts", "/media/")):
                     return self._browse(path, self._query())
             except Exception as e:
                 return self._json(500, {"error": str(e)})
@@ -471,6 +471,15 @@ def make_handler(app: App):
                     from . import events
                     return self._json(200, app.cached(f"events:{q.get('year')}:{q.get('trip')}", conn,
                                                       lambda: events.events(conn, q.get("year"), int(q["trip"]) if q.get("trip") else None), ttl=600))
+                if path == "/api/gifts":
+                    from . import gifts
+                    return self._json(200, gifts.listing(conn))
+                if path == "/api/gifts/detail":
+                    from . import gifts
+                    return self._json(200, gifts.detail(conn, int(q.get("id") or 0)))
+                if path == "/api/gifts/suggest":
+                    from . import gifts
+                    return self._json(200, gifts.suggest(conn, int(q.get("id") or 0), int(q.get("slot") or 0), min(60, int(q.get("limit") or 24))))
                 if path == "/api/albums/suggest":
                     from . import albumideas
                     return self._json(200, albumideas.suggest_for_album(conn, str(settings.db), int(q.get("album") or 0)))
@@ -986,6 +995,43 @@ def make_handler(app: App):
                         conn.close()
                 if path in ("/api/story/write", "/api/story/save", "/api/ask"):
                     return self._ai_action(path, data)
+                if path.startswith("/api/gifts/"):
+                    from . import gifts, share
+                    settings, conn = app.db()
+                    try:
+                        action = path.rsplit("/", 1)[1]
+                        pid = int(data.get("id") or 0)
+                        ids = [int(i) for i in data.get("ids") or []]
+                        if action == "create":
+                            return self._json(200, {"id": gifts.create(conn, str(data.get("title") or ""), str(data.get("kind") or "calendar"),
+                                                                       int(data["year"]) if data.get("year") else None, dict(data.get("options") or {}))})
+                        if action == "update":
+                            gifts.update(conn, pid, data.get("title"), data.get("options"), int(data["year"]) if data.get("year") else None,
+                                         int(data["slots"]) if data.get("slots") else None)
+                        elif action == "set":
+                            gifts.set_slot(conn, pid, int(data.get("slot") or 0), ids)
+                        elif action == "add":
+                            return self._json(200, {"added": gifts.add(conn, pid, int(data.get("slot") or 0), ids)})
+                        elif action == "remove":
+                            gifts.remove(conn, pid, ids)
+                        elif action == "reject":
+                            gifts.reject(conn, pid, ids)
+                        elif action == "forget-rejected":
+                            gifts.forget_rejections(conn, pid)
+                        elif action == "auto":
+                            return self._json(200, gifts.auto_fill(conn, pid, bool(data.get("replace"))))
+                        elif action == "delete":
+                            gifts.delete(conn, pid)
+                        elif action == "export":
+                            folder, notes = gifts.export(conn, settings.originals, settings.library, pid)
+                            return self._json(200, {"folder": str(folder), "file": share.zip_folder(folder).name, "notes": notes})
+                        else:
+                            return self._json(404, {"error": "not found"})
+                        return self._json(200, {"ok": True})
+                    except ValueError as e:
+                        return self._json(400, {"error": str(e)})
+                    finally:
+                        conn.close()
                 if path.startswith("/api/albums/"):
                     from . import albums
                     settings, conn = app.db()

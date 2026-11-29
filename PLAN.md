@@ -368,6 +368,12 @@ Service features (flying log, squadron yearbook) slot into S2 (log) and S9 (year
   pages for index/chapters/trips/events/albums (+ years with everything), stories and
   milestones inline, optional voice notes; `archive` job with progress; Home panel.
 - Phase 6 complete.
+- **Gifts** (v0.61.0): `gifts.py` (`gift_projects`, `gift_slots`, `gift_rejections`; `KINDS`,
+  `suggest` ranks with `quality.RANK` + favourite + holiday bonuses, a per-day cap and the
+  project's used/rejected sets; `auto_fill` fills months before the cover; `export` writes
+  full-size clean JPEGs in slot order and `share.zip_folder` zips them). Routes `/api/gifts*`
+  are laptop-only. Page: Gifts cards on Trips & events, the gift dialog (slot list, chosen row,
+  suggestion row with ＋ / 🚫, options, fill, export) and 🎁 Add to gift on the Photos action bar.
 - **Menus and dialog buttons stay reachable** (v0.60.0): `showMenu` measures the menu, caps
   its height, scrolls it and flips it above the anchor when there is more room there; dialog
   cards mark their header row `dlg-head` and action row `dlg-foot`, both `position: sticky`.

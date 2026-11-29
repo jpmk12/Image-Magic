@@ -372,6 +372,16 @@ program only. Your photos and settings are kept.
   place picker as the viewer: nearby photos, place search, pasted coordinates or a map
   pin, with an overwrite tick for photos that already have a place), or move it to the
   trash in one go. The selection stays put after a location change so you can keep going.
+- **Gifts (calendars, books, keepsakes):** under Trips & events → Gifts, start a wall calendar,
+  photo book, collage, mug, ornament or card. Every page gets ranked suggestions from the
+  library: for a calendar month, that month's photos from the year you choose (next year's
+  calendar draws on this year by default), from any year ("through the years") or the last
+  twelve months; optionally only photos of one person and only landscape frames. Favourites,
+  holidays that fall on the page, named people and sharpness all lift a photo; a photo used on
+  one page is not offered for another, and 🚫 keeps one out of the gift for good. **Fill empty
+  pages** picks for you; you can also select photos on the Photos tab and use **🎁 Add to
+  gift**. **Export zip for Shutterfly** writes full-size JPEG copies with all metadata removed,
+  named in page order (00-Cover.jpg, 01-January.jpg, …) for upload to any print service.
 - **Menus and dialogs that fit the window:** the trip and album pick-lists open upward when
   the action bar sits near the bottom of the window and scroll inside themselves when they
   are long, so nothing is cut off. Every dialog keeps its title, ✕ and its Apply / Export /
