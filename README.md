@@ -372,6 +372,11 @@ program only. Your photos and settings are kept.
   place picker as the viewer: nearby photos, place search, pasted coordinates or a map
   pin, with an overwrite tick for photos that already have a place), or move it to the
   trash in one go. The selection stays put after a location change so you can keep going.
+- **Hiding people in bulk:** on the People tab, hover a face and click the circle in its corner
+  (or press **☑ Select**) to start ticking people; Shift-click takes a range, and the bar offers
+  **Select all unnamed** and **Select unnamed with few photos** for the strangers face grouping
+  finds in crowds. **Hide selected** takes them out of People, suggestions and books in one go;
+  their faces stay grouped, and **Show hidden** plus **Unhide selected** brings anyone back.
 - **Gifts (calendars, books, keepsakes):** under Trips & events → Gifts, start a wall calendar,
   photo book, collage, mug, ornament or card. Every page gets ranked suggestions from the
   library: for a calendar month, that month's photos from the year you choose (next year's

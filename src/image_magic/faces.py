@@ -592,6 +592,16 @@ def hide_person(conn: sqlite3.Connection, pid: int, hidden: bool) -> None:
     conn.commit()
 
 
+def hide_people(conn: sqlite3.Connection, ids: list[int], hidden: bool) -> int:
+    """Hide (or unhide) many people at once; hidden people stay grouped, just out of the way."""
+    ids = list(dict.fromkeys(int(i) for i in ids))
+    if not ids:
+        return 0
+    cur = conn.execute(f"UPDATE persons SET hidden = ? WHERE id IN ({','.join('?' * len(ids))})", [1 if hidden else 0] + ids)
+    conn.commit()
+    return cur.rowcount
+
+
 def merge_people(conn: sqlite3.Connection, src: int, dst: int) -> None:
     """Everything in `src` becomes `dst` (keep dst's name unless it has none)."""
     if src == dst:

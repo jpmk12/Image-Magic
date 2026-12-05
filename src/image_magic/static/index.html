@@ -379,6 +379,15 @@
   .person .acts { margin-top: 8px; display: flex; gap: 2px; justify-content: center; flex-wrap: wrap; }
   .person .acts button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 12px; padding: 3px 6px; border-radius: 6px; }
   .person .acts button:hover { color: var(--text); background: var(--soft); }
+  .person { position: relative; }
+  .person .pk { position: absolute; top: 8px; left: 8px; width: 24px; height: 24px; border-radius: 50%; border: 2px solid rgba(255,255,255,.9); background: rgba(0,0,0,.35); box-shadow: 0 0 0 1px rgba(0,0,0,.25); cursor: pointer; opacity: 0; transition: opacity .12s; display: grid; place-items: center; color: #fff; font-size: 14px; }
+  .person:hover .pk, .people.selecting .person .pk { opacity: 1; }
+  .person.sel { outline: 2px solid var(--accent); background: var(--accent-soft); }
+  .person.sel .pk { background: var(--accent); border-color: var(--accent); }
+  .person.sel .pk::after { content: "✓"; }
+  .people.selecting .person img, .people.selecting .person .n { cursor: cell; }
+  .person.is-hidden { opacity: .55; }
+  #people-bar { position: sticky; bottom: 8px; z-index: 5; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; box-shadow: 0 10px 30px -14px rgba(0,0,0,.5); margin-top: 10px; }
 
   /* ---- trips & map */
   .trips { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
@@ -820,10 +829,22 @@
       <p class="muted small" style="margin:0">Faces are found and grouped on this computer. Click a name to rename, a photo to see that person's pictures.</p>
       <div class="row">
         <label class="small muted"><input type="checkbox" id="people-hidden"> Show hidden</label>
+        <button class="btn" id="people-select" title="Tick several people, then hide them in one go">☑ Select</button>
         <button class="btn" id="people-update">Find new faces</button>
       </div>
     </div>
     <div class="people" id="people"></div>
+    <div id="people-bar" class="row hidden">
+      <b id="psel-count">0 selected</b>
+      <span class="small muted">Click a face to tick it · Shift-click a range · Esc to finish</span>
+      <button class="btn" id="psel-unnamed" title="Everyone still called 'Who is this?'">Select all unnamed</button>
+      <button class="btn" id="psel-few" title="Unnamed people with fewer than 5 photos">Select unnamed with few photos</button>
+      <button class="btn" id="psel-all">Select all shown</button>
+      <button class="btn" id="psel-none">Clear</button>
+      <button class="btn primary" id="psel-hide">Hide selected</button>
+      <button class="btn" id="psel-unhide" style="display:none">Unhide selected</button>
+      <button class="btn" id="psel-done">Done</button>
+    </div>
     <p class="muted" id="people-empty" style="display:none">No people yet. Turn on <b>People</b> from the Home tab.</p>
     <div class="panel" id="ptime-panel" style="margin-top:16px">
       <h2 style="margin:0 0 6px">People over time</h2>
@@ -1881,14 +1902,18 @@ async function loadPeople() {
   const list = await api("/api/people" + hidden).catch(e => { toast(e.message); return []; });
   peopleCache = list;
   $("#people-empty").style.display = list.length ? "none" : "";
-  $("#people").replaceChildren(...list.map(p => {
-    const card = document.createElement("div"); card.className = "person";
+  psel.ids = new Set([...psel.ids].filter(id => list.some(p => p.id === id)));
+  $("#people").replaceChildren(...list.map((p, idx) => {
+    const card = document.createElement("div"); card.className = "person" + (p.hidden ? " is-hidden" : "") + (psel.ids.has(p.id) ? " sel" : ""); card.dataset.id = p.id;
+    const pk = document.createElement("div"); pk.className = "pk"; pk.title = "Tick to select (Shift for a range)";
+    pk.onclick = ev => { ev.stopPropagation(); pickPerson(idx, ev); };
     const img = document.createElement("img"); img.alt = ""; img.loading = "lazy";
     if (p.cover_face) img.src = media("face", p.cover_face);
-    img.onclick = () => { showTab("photos"); setFilters({ person: p.id, personName: p.name || "Unnamed person" }); };
+    img.onclick = ev => { if (psel.on) return pickPerson(idx, ev); showTab("photos"); setFilters({ person: p.id, personName: p.name || "Unnamed person" }); };
     const n = document.createElement("div"); n.className = "n" + (p.name ? "" : " unnamed");
     n.textContent = p.name || "Who is this?"; n.title = "Click to name";
-    n.onclick = () => renamePerson(p);
+    n.onclick = ev => psel.on ? pickPerson(idx, ev) : renamePerson(p);
+    card.append(pk);
     const c = document.createElement("div"); c.className = "c"; c.textContent = fmt(p.photo_count) + " photos";
     const acts = document.createElement("div"); acts.className = "acts";
     const grow = document.createElement("button"); grow.textContent = "Growing up"; grow.title = "Time-lapse of their face over the years, GIF and book";
@@ -1909,6 +1934,39 @@ async function loadPeople() {
     return card;
   }));
 }
+// ---- bulk select on the People tab: tick many, hide them in one go
+const psel = { on: false, ids: new Set(), last: null };
+function setPeopleSelect(on) {
+  psel.on = on; if (!on) { psel.ids.clear(); psel.last = null; }
+  $("#people").classList.toggle("selecting", on); $("#people-bar").classList.toggle("hidden", !on); $("#people-select").classList.toggle("primary", on);
+  $$("#people .person").forEach(c => c.classList.toggle("sel", on && psel.ids.has(+c.dataset.id)));
+  $("#psel-count").textContent = `${psel.ids.size} selected`;
+  const showingHidden = $("#people-hidden").checked;
+  $("#psel-unhide").style.display = showingHidden ? "" : "none";
+}
+function pickPerson(idx, ev) {
+  const list = peopleCache; if (!list[idx]) return;
+  const on = !psel.ids.has(list[idx].id);
+  if (ev && ev.shiftKey && psel.last !== null) { const [a, b] = [Math.min(psel.last, idx), Math.max(psel.last, idx)]; for (let k = a; k <= b; k++) { if (on) psel.ids.add(list[k].id); else psel.ids.delete(list[k].id); } }
+  else if (on) psel.ids.add(list[idx].id); else psel.ids.delete(list[idx].id);
+  psel.last = idx; setPeopleSelect(true);
+}
+$("#people-select").onclick = () => setPeopleSelect(!psel.on);
+$("#psel-done").onclick = () => setPeopleSelect(false);
+$("#psel-none").onclick = () => { psel.ids.clear(); setPeopleSelect(true); };
+$("#psel-all").onclick = () => { peopleCache.forEach(p => psel.ids.add(p.id)); setPeopleSelect(true); };
+$("#psel-unnamed").onclick = () => { peopleCache.filter(p => !p.name && !p.hidden).forEach(p => psel.ids.add(p.id)); setPeopleSelect(true); if (!psel.ids.size) toast("Everyone shown has a name."); };
+$("#psel-few").onclick = () => { peopleCache.filter(p => !p.name && !p.hidden && p.photo_count < 5).forEach(p => psel.ids.add(p.id)); setPeopleSelect(true); if (!psel.ids.size) toast("No unnamed people with fewer than 5 photos."); };
+async function hideSelectedPeople(hidden) {
+  if (!psel.ids.size) return toast("Tick some people first.");
+  const n = psel.ids.size;
+  if (hidden && !confirm(`Hide ${n} ${n === 1 ? "person" : "people"}? They disappear from People, suggestions and books, but their faces stay grouped; tick Show hidden to bring anyone back.`)) return;
+  try { await api("/api/people/hide", { ids: [...psel.ids], hidden }); toast(`${n} ${hidden ? "hidden" : "unhidden"}`); } catch (e) { return toast(e.message); }
+  setPeopleSelect(false); loadPeople(); refresh();
+}
+$("#psel-hide").onclick = () => hideSelectedPeople(true);
+$("#psel-unhide").onclick = () => hideSelectedPeople(false);
+document.addEventListener("keydown", ev => { if (ev.key === "Escape" && psel.on && !$("#tab-people").classList.contains("hidden")) setPeopleSelect(false); });
 async function renamePerson(p) {
   const name = prompt("Name for this person:", p.name || "");
   if (name === null) return;

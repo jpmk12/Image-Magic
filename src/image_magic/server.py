@@ -756,7 +756,10 @@ def make_handler(app: App):
                 if action == "rename":
                     faces.rename_person(conn, int(data["id"]), str(data.get("name", ""))[:80])
                 elif action == "hide":
-                    faces.hide_person(conn, int(data["id"]), bool(data.get("hidden", True)))
+                    if data.get("ids"):
+                        faces.hide_people(conn, [int(i) for i in data["ids"]], bool(data.get("hidden", True)))
+                    else:
+                        faces.hide_person(conn, int(data["id"]), bool(data.get("hidden", True)))
                 elif action == "merge":
                     faces.merge_people(conn, int(data["from"]), int(data["into"]))
                 elif action == "move-face":

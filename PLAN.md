@@ -368,6 +368,8 @@ Service features (flying log, squadron yearbook) slot into S2 (log) and S9 (year
   pages for index/chapters/trips/events/albums (+ years with everything), stories and
   milestones inline, optional voice notes; `archive` job with progress; Home panel.
 - Phase 6 complete.
+- **Bulk hide on the People tab** (v0.63.0): `faces.hide_people`; `/api/people/hide` takes `ids`;
+  page `psel` select mode with corner circles, Shift ranges, unnamed / few-photo pickers, Esc.
 - **Gifts, round two** (v0.62.0): `calendar_dates` → `dates.csv`; `MIN_PRINT_PX` soft flags in
   suggestions, detail and the README; `move`, `duplicate`, `candidate_count`; `spread` option
   (round-robin by year), birthday-month bonus, cover first with one photo per month, `ASPECT`

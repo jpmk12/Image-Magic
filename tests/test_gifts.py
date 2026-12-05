@@ -155,3 +155,16 @@ def test_spread_move_duplicate_counts_and_dates(tmp_path):
     assert csv_text.startswith("date,title,kind") and "Nana's birthday (76)" in csv_text
     readme = (folder / "README.txt").read_text(encoding="utf-8")
     assert "may print soft" in readme and "dates.csv lists" in readme
+
+
+def test_hide_people_in_bulk(tmp_path):
+    from image_magic import faces
+    conn = catalog.connect(tmp_path / "library.db")
+    faces.ensure_schema(conn)
+    for name in ("Ann", None, None):
+        conn.execute("INSERT INTO persons (name) VALUES (?)", (name,))
+    conn.commit()
+    assert faces.hide_people(conn, [2, 3, 3], True) == 2
+    assert [p["id"] for p in faces.people(conn)] == [1]
+    assert faces.hide_people(conn, [], True) == 0
+    assert faces.hide_people(conn, [3], False) == 1 and {p["id"] for p in faces.people(conn)} == {1, 3}
