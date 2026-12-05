@@ -6,8 +6,8 @@ has pages, a collage has a few spots. For each slot the app recommends photos,
 ranked the way "best of" views rank them (sharpness, exposure, the AI rating
 when on, named people, favourites), narrowed to the slot: a month's photos
 for a calendar page, from the year you choose, any year ("through the years")
-or the last twelve months, optionally only photos of one person and only
-landscape frames. Photos you reject for a project are not offered again, and
+or the last twelve months, optionally only photos of chosen people (any of
+them, or all of them together) and only landscape frames. Photos you reject for a project are not offered again, and
 a photo used in one slot is not suggested for another.
 
 The export writes full-size JPEG copies with every bit of metadata removed,
@@ -95,14 +95,21 @@ def _slug(s: str) -> str:
 
 
 def clean_options(opts: dict | None, kind: str, year: int | None) -> dict:
-    """source: 'year:<y>' | 'last12' | 'any'; person: id or None; landscape: bool; per_slot: 1-6;
-    spread: with 'any', offer the best of each year in turn instead of letting one year take a page."""
+    """source: 'year:<y>' | 'last12' | 'any'; people: person ids (any of them; `together` = all of them);
+    landscape: bool; per_slot: 1-6; spread: with 'any', offer the best of each year in turn.
+    `person` (one id) is still accepted and kept in step with `people` for older callers."""
     o = dict(opts or {})
     src = str(o.get("source") or "")
     if not (src in ("last12", "any") or re.fullmatch(r"year:\d{4}", src)):
         src = f"year:{(year or date.today().year) - 1}" if kind == "calendar" else "last12"
     per = int(o.get("per_slot") or 1)
-    return {"source": src, "person": int(o["person"]) if o.get("person") else None,
+    if "people" in o:
+        people = [int(x) for x in (o.get("people") or []) if x]
+    else:
+        people = [int(o["person"])] if o.get("person") else []
+    people = list(dict.fromkeys(people))[:12]
+    return {"source": src, "people": people, "person": people[0] if people else None,
+            "together": bool(o.get("together")) and len(people) > 1,
             "landscape": bool(o.get("landscape", kind == "calendar")), "per_slot": max(1, min(6, per)),
             "spread": bool(o.get("spread", True))}
 
@@ -255,9 +262,14 @@ def _slot_query(conn: sqlite3.Connection, p: sqlite3.Row, o: dict, slot: int) ->
     if month:
         where.append("CAST(substr(a.taken_at, 6, 2) AS INTEGER) = ?")
         args.append(month)
-    if o.get("person"):
-        where.append("EXISTS (SELECT 1 FROM faces f WHERE f.asset_id = a.id AND f.person_id = ?)")
-        args.append(o["person"])
+    people = o.get("people") or ([o["person"]] if o.get("person") else [])
+    if people and o.get("together"):
+        for pid in people:                 # every chosen person is in the photo
+            where.append("EXISTS (SELECT 1 FROM faces f WHERE f.asset_id = a.id AND f.person_id = ?)")
+            args.append(pid)
+    elif people:                           # any of them
+        where.append(f"EXISTS (SELECT 1 FROM faces f WHERE f.asset_id = a.id AND f.person_id IN ({','.join('?' * len(people))}))")
+        args.extend(people)
     if o.get("landscape"):
         where.append("(a.width IS NULL OR a.height IS NULL OR a.width >= a.height)")
     return where, args, month
@@ -296,7 +308,7 @@ def suggest(conn: sqlite3.Connection, pid: int, slot: int, limit: int = 24, excl
         args + [CANDIDATES + len(used)]).fetchall()
     years = [int(o["source"][5:])] if o["source"].startswith("year:") else None
     hol = _holiday_days(conn, month, years) if month else {}
-    bday = _birthday_people(conn, month) if month and not o.get("person") else {}
+    bday = _birthday_people(conn, month) if month and not (o.get("people") or o.get("person")) else {}
     scored = []
     for r in rows:
         if r["id"] in used:
@@ -384,12 +396,15 @@ def move(conn: sqlite3.Connection, pid: int, slot: int, asset_id: int, delta: in
     set_slot(conn, pid, slot, ids)
 
 
-def duplicate(conn: sqlite3.Connection, pid: int, title: str | None = None, person: int | None = None) -> int:
+def duplicate(conn: sqlite3.Connection, pid: int, title: str | None = None, person: int | None = None,
+              people: list[int] | None = None) -> int:
     """A copy with the same pages, options and rejections, for the second grandparent's calendar."""
     p = _project(conn, pid)
     o = json.loads(p["options"])
-    if person is not None:
-        o["person"] = person or None
+    if people is not None:
+        o["people"] = people
+    elif person is not None:
+        o["people"] = [person] if person else []
     cur = conn.execute("INSERT INTO gift_projects (title, kind, year, slots, options, created) VALUES (?, ?, ?, ?, ?, ?)",
                        ((title or "").strip()[:120] or f"{p['title']} (copy)", p["kind"], p["year"], p["slots"],
                         json.dumps(clean_options(o, p["kind"], p["year"])), _now()))

@@ -1204,6 +1204,7 @@
       <label class="small" style="flex:2">Name (optional)<br><input type="text" id="gnew-title" placeholder="Grandma's calendar" style="width:100%;margin-top:4px"></label>
     </div>
     <label class="small" style="display:block;margin-top:10px">Mostly photos of<br><select id="gnew-person" style="width:100%;margin-top:4px"><option value="">Anyone</option></select></label>
+    <div class="row" id="gnew-people" style="gap:6px;margin-top:6px;flex-wrap:wrap"></div>
     <p class="small muted" id="gnew-hint" style="margin:10px 0 0">A calendar for next year draws on this year's photos, one landscape photo per month. You can change all of that afterwards.</p>
     <div class="row dlg-foot" style="margin-top:14px;justify-content:flex-end"><button class="btn primary" id="gnew-go">Create and suggest photos</button></div>
   </div>
@@ -1213,7 +1214,9 @@
     <div class="row dlg-head" style="justify-content:space-between"><h2 id="gift-title" style="margin:0;cursor:pointer" title="Click to rename">Gift</h2><button class="btn" id="gift-close">✕</button></div>
     <div class="row" style="gap:10px;margin:4px 0 10px;align-items:flex-end">
       <label class="small">Photos from<br><select id="gift-source" style="margin-top:4px"><option value="last12">The last 12 months</option><option value="any">Any year (through the years)</option></select></label>
-      <label class="small">Mostly of<br><select id="gift-person" style="margin-top:4px"><option value="">Anyone</option></select></label>
+      <label class="small">Mostly of<br><select id="gift-person" style="margin-top:4px" title="Pick one person after another; photos of any of them count"><option value="">Anyone</option></select></label>
+      <div class="row" id="gift-people" style="gap:6px;flex-wrap:wrap;align-self:flex-end;padding-bottom:4px"></div>
+      <label class="small" id="gift-together-wrap" style="display:none;gap:6px;align-items:center;padding-bottom:6px" title="Only photos with every chosen person in them"><input type="checkbox" id="gift-together"> Together only</label>
       <label class="small">Per page<br><select id="gift-per" style="margin-top:4px"><option>1</option><option>2</option><option>3</option><option>4</option><option>6</option></select></label>
       <label class="small" style="display:flex;gap:6px;align-items:center;padding-bottom:6px"><input type="checkbox" id="gift-land"> Landscape only</label>
       <label class="small" id="gift-spread-wrap" style="display:flex;gap:6px;align-items:center;padding-bottom:6px" title="Offer the best of each year in turn, so one year cannot take a whole page"><input type="checkbox" id="gift-spread"> One per year first</label>
@@ -2836,7 +2839,8 @@ const gd = { id: null, data: null, slot: 0, sugg: {}, limit: {}, pending: null, 
 async function giftLists() {
   if (!gd.people) gd.people = (await api("/api/people").catch(() => [])).filter(p => p.name);
   if (!gd.years) { const f = await api("/api/facets").catch(() => null); gd.years = f ? f.years.map(y => y.year) : []; }
-  for (const id of ["#gnew-person", "#gift-person"]) { const el = $(id); const keep = el.value; el.replaceChildren(new Option("Anyone", "")); for (const p of gd.people) el.append(new Option(p.name, p.id)); el.value = keep; }
+  for (const id of ["#gnew-person", "#gift-person"]) { const el = $(id); el.replaceChildren(new Option("Anyone", "")); for (const p of gd.people) el.append(new Option(p.name, p.id)); el.value = ""; }
+  renderPeopleChips("#gnew-people", gd.newPeople || [], ids => { gd.newPeople = ids; renderPeopleChips("#gnew-people", ids, null); });
   const src = $("#gift-source"); const keep = src.value; src.replaceChildren(new Option("The last 12 months", "last12"), new Option("Any year (through the years)", "any"));
   for (const y of gd.years) src.append(new Option(`${y}`, `year:${y}`)); src.value = keep;
 }
@@ -2858,8 +2862,17 @@ async function loadGifts() {
     b.append(row); return b;
   }));
 }
+function renderPeopleChips(sel, ids, onChange) {
+  const box = $(sel); if (!box) return;
+  const change = onChange || box._onChange; box._onChange = change;
+  box.replaceChildren(...ids.map(id => {
+    const p = (gd.people || []).find(x => x.id === id); const c = document.createElement("span"); c.className = "chip"; c.textContent = p ? p.name : `#${id}`;
+    const x = document.createElement("button"); x.textContent = "✕"; x.title = "Remove"; x.onclick = () => change(ids.filter(i => i !== id)); c.append(x); return c;
+  }));
+  const selEl = $(sel === "#gnew-people" ? "#gnew-person" : "#gift-person"); if (selEl && selEl.options.length) selEl.options[0].textContent = ids.length ? "Add another person…" : "Anyone";
+}
 function openGiftNew(pending) {
-  gd.pending = pending || null; giftLists();
+  gd.pending = pending || null; gd.newPeople = []; giftLists();
   const k = $("#gnew-kind"); $("#gnew-year").value = new Date().getFullYear() + (k.value === "calendar" ? 1 : 0); $("#gnew-title").value = "";
   $("#gift-new-dlg").classList.remove("hidden");
 }
@@ -2869,7 +2882,7 @@ $("#gnew-kind").onchange = () => { const cal = $("#gnew-kind").value === "calend
 $("#gnew-close").onclick = () => $("#gift-new-dlg").classList.add("hidden");
 $("#gnew-go").onclick = async () => {
   try {
-    const r = await api("/api/gifts/create", { kind: $("#gnew-kind").value, year: +$("#gnew-year").value || null, title: $("#gnew-title").value, options: { person: $("#gnew-person").value || null } });
+    const r = await api("/api/gifts/create", { kind: $("#gnew-kind").value, year: +$("#gnew-year").value || null, title: $("#gnew-title").value, options: { people: gd.newPeople || [] } });
     $("#gift-new-dlg").classList.add("hidden"); loadGifts();
     const pending = gd.pending; if (!pending) await api("/api/gifts/auto", { id: r.id }).catch(() => {});
     openGift(r.id, pending);
@@ -2887,7 +2900,9 @@ async function giftRefresh(keepSugg) {
   $("#gift-title").textContent = d.title + (d.year ? ` · ${d.kind_label} ${d.year}` : ` · ${d.kind_label}`);
   if (![...$("#gift-source").options].some(x => x.value === o.source)) $("#gift-source").append(new Option(o.source.replace("year:", ""), o.source));
   const l12 = [...$("#gift-source").options].find(x => x.value === "last12"); if (l12 && d.last12_from) l12.textContent = `The last 12 months (since ${new Date(d.last12_from + "T00:00:00").toLocaleDateString(undefined, { month: "short", year: "numeric" })})`;
-  $("#gift-source").value = o.source; $("#gift-person").value = o.person || ""; $("#gift-per").value = String(o.per_slot); $("#gift-land").checked = !!o.landscape;
+  $("#gift-source").value = o.source; $("#gift-person").value = ""; $("#gift-per").value = String(o.per_slot); $("#gift-land").checked = !!o.landscape;
+  renderPeopleChips("#gift-people", o.people || [], ids => giftSetOptions({ people: ids }));
+  $("#gift-together-wrap").style.display = (o.people || []).length > 1 ? "flex" : "none"; $("#gift-together").checked = !!o.together;
   $("#gift-spread").checked = o.spread !== false; $("#gift-spread-wrap").style.display = o.source === "any" ? "" : "none";
   $("#gift-grow").style.display = d.can_grow ? "" : "none"; $("#gift-forget").style.display = d.rejected ? "" : "none";
   $("#gift-forget").textContent = `Offer ${d.rejected} rejected photo${d.rejected === 1 ? "" : "s"} again`;
@@ -2976,14 +2991,16 @@ function cropGuide(id, aspect, label) {
 async function giftCopy(g) {
   const n = prompt("Name for the copy:", `${g.title} (copy)`); if (n === null) return;
   const body = { id: g.id, title: n };
-  if (gd.people && gd.people.length) { const who = prompt("Mostly photos of (leave blank to keep the same person, type a name to change, or 'anyone'):", ""); if (who && who.trim()) { const m = who.trim().toLowerCase(); body.person = m === "anyone" ? 0 : (gd.people.find(p => p.name.toLowerCase() === m) || {}).id || 0; } }
+  if (gd.people && gd.people.length) { const who = prompt("Mostly photos of (leave blank to keep the same people, type names separated by commas to change, or 'anyone'):", ""); if (who && who.trim()) { const names = who.split(",").map(x => x.trim().toLowerCase()).filter(Boolean); body.people = names.includes("anyone") ? [] : gd.people.filter(p => names.includes(p.name.toLowerCase())).map(p => p.id); const missing = names.filter(n => n !== "anyone" && !gd.people.some(p => p.name.toLowerCase() === n)); if (missing.length) toast("No person named " + missing.join(", ")); } }
   try { const r = await api("/api/gifts/copy", body); loadGifts(); openGift(r.id); } catch (e) { toast(e.message); }
 }
 $("#gift-copy").onclick = () => giftCopy(gd.data);
 $("#gift-spread").onchange = () => giftSetOptions({ spread: $("#gift-spread").checked });
 async function giftSetOptions(opts) { await api("/api/gifts/update", { id: gd.id, options: opts }).catch(e => toast(e.message)); giftRefresh(); }
 $("#gift-source").onchange = () => giftSetOptions({ source: $("#gift-source").value });
-$("#gift-person").onchange = () => giftSetOptions({ person: $("#gift-person").value || null });
+$("#gift-person").onchange = () => { const v = +$("#gift-person").value; const cur = (gd.data && gd.data.options.people) || []; if (v && !cur.includes(v)) giftSetOptions({ people: [...cur, v] }); else $("#gift-person").value = ""; };
+$("#gift-together").onchange = () => giftSetOptions({ together: $("#gift-together").checked });
+$("#gnew-person").onchange = () => { const v = +$("#gnew-person").value; if (v && !(gd.newPeople || []).includes(v)) { gd.newPeople = [...(gd.newPeople || []), v]; } renderPeopleChips("#gnew-people", gd.newPeople || [], ids => { gd.newPeople = ids; renderPeopleChips("#gnew-people", ids, null); }); $("#gnew-person").value = ""; };
 $("#gift-per").onchange = () => giftSetOptions({ per_slot: +$("#gift-per").value });
 $("#gift-land").onchange = () => giftSetOptions({ landscape: $("#gift-land").checked });
 $("#gift-auto").onclick = async () => { $("#gift-note").textContent = "Picking…"; try { const r = await api("/api/gifts/auto", { id: gd.id }); $("#gift-note").textContent = r.filled ? `${r.filled} pages filled.` : "Every page already has a photo."; } catch (e) { $("#gift-note").textContent = e.message; } giftRefresh(); };

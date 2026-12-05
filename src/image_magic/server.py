@@ -236,6 +236,13 @@ class App:
     def auto_sync_tick(self) -> None:
         self.daily_tick()
         s = self.settings_provider()
+        retry = self.jobs.retry_due()
+        if retry and s.apple_id:
+            try:
+                self.jobs.start("sync", retry, payload={"retry": True})
+            except RuntimeError:
+                pass
+            return
         if not s.auto_sync_hours or not s.apple_id or self.jobs.busy:
             return
         if time.time() - self._last_auto >= s.auto_sync_hours * 3600:
@@ -1023,7 +1030,8 @@ def make_handler(app: App):
                             gifts.move(conn, pid, int(data.get("slot") or 0), int(data.get("asset") or 0), int(data.get("delta") or 1))
                         elif action == "copy":
                             return self._json(200, {"id": gifts.duplicate(conn, pid, data.get("title"),
-                                                                          int(data["person"]) if data.get("person") else (0 if "person" in data else None))})
+                                                                          int(data["person"]) if data.get("person") else (0 if "person" in data else None),
+                                                                          [int(x) for x in data["people"]] if "people" in data else None)})
                         elif action == "reject":
                             gifts.reject(conn, pid, ids)
                         elif action == "forget-rejected":

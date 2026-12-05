@@ -20,7 +20,14 @@ _TOTAL_RE = re.compile(r"Downloading (?:the first )?([\d,]+) ")
 _DONE_RE = re.compile(r"\bDownloaded \S")
 
 
+INDEXING_NEEDLE = "has not finished indexing"
+RETRY_MINUTES = 30
+RETRY_MAX = 6            # three hours of retries, then it waits for you
+
 KNOWN_FAILURES = [
+    (INDEXING_NEEDLE, "Apple says the web copy of your photo library isn't indexed yet. This happens after a fresh "
+     "sign-in and clears on its own, usually within an hour; opening https://www.icloud.com/photos in a browser on "
+     "this computer and leaving it open until thumbnails appear speeds it up. Nothing was changed."),
     ("setup is not complete", "Apple wants you to sign in at icloud.com once in a browser first (this happens after a "
      "sign-in from a new device). Open https://www.icloud.com on this computer, sign in with the same Apple ID, accept "
      "any prompts, open Photos there once, then click Get new photos again."),
@@ -118,6 +125,9 @@ class JobRunner:
         with self._lock:
             if self.busy:
                 raise RuntimeError("Another task is already running")
+            if kind == "sync" and not (payload or {}).get("retry"):
+                self.retry_at = None          # you asked for a sync yourself: that replaces the waiting retry
+                self._retries = 0
             self._cancel.clear()
             self.state = JobState(kind=kind, state="running", started=time.time())
             self.payload = payload or {}
@@ -161,6 +171,24 @@ class JobRunner:
         with self._lock:
             self._log_seq += 1
             self.log.append((self._log_seq, line))
+
+    def _plan_retry(self, mode: str, message: str) -> str:
+        """After an indexing failure, book another go in RETRY_MINUTES (while the app stays open)."""
+        self._retries = getattr(self, "_retries", 0) + 1
+        if self._retries > RETRY_MAX:
+            self.retry_at = None
+            return message + f" Image Magic tried {RETRY_MAX} times over the last few hours; click Get new photos when you are ready to try again."
+        self.retry_at = time.time() + RETRY_MINUTES * 60
+        self.retry_mode = mode
+        return message + f" Image Magic will try again in {RETRY_MINUTES} minutes on its own (attempt {self._retries} of {RETRY_MAX}), as long as it stays open."
+
+    def retry_due(self) -> str | None:
+        """The sync mode to start now, if a booked retry has come due; None otherwise."""
+        at = getattr(self, "retry_at", None)
+        if at and time.time() >= at and not self.busy:
+            self.retry_at = None
+            return getattr(self, "retry_mode", "quick")
+        return None
 
     def _finish(self, state: str, message: str, result: dict | None = None) -> None:
         self.state.state = state
@@ -492,7 +520,10 @@ class JobRunner:
                 break
             done += 1
         if problem and not done:
-            self._finish(*problem)          # nothing was downloaded: report the failure or the stop
+            state, message = problem
+            if state == "failed" and any(INDEXING_NEEDLE in line.lower() for _, line in list(self.log)[-80:]):
+                message = self._plan_retry(mode, message)
+            self._finish(state, message)    # nothing was downloaded: report the failure or the stop
             return
         if problem:
             self._add_log(f"{apple_id}: {problem[1]} The photos already downloaded are catalogued now.")

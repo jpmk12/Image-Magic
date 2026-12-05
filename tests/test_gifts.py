@@ -168,3 +168,28 @@ def test_hide_people_in_bulk(tmp_path):
     assert [p["id"] for p in faces.people(conn)] == [1]
     assert faces.hide_people(conn, [], True) == 0
     assert faces.hide_people(conn, [3], False) == 1 and {p["id"] for p in faces.people(conn)} == {1, 3}
+
+
+def test_several_people_any_or_together(tmp_path):
+    conn, lib, orig = _lib(tmp_path)
+    for name in ("Ann", "Ben"):
+        conn.execute("INSERT INTO persons (name) VALUES (?)", (name,))
+    ids = [r[0] for r in conn.execute("SELECT id FROM assets WHERE substr(taken_at, 6, 2) = '05' ORDER BY taken_at")]
+    def face(aid, pid):
+        conn.execute("INSERT INTO faces (asset_id, person_id, x1, y1, x2, y2, score, kps, size_px) VALUES (?, ?, 0, 0, .2, .2, .9, '[]', 100)", (aid, pid))
+    face(ids[0], 1); face(ids[1], 2); face(ids[2], 1); face(ids[2], 2)
+    conn.commit()
+    pid = gifts.create(conn, "Grandkids", "calendar", 2026, {"people": [1, 2], "landscape": False})
+    o = gifts.detail(conn, pid)["options"]
+    assert o["people"] == [1, 2] and o["person"] == 1 and o["together"] is False
+    assert {x["id"] for x in gifts.suggest(conn, pid, 5)} == set(ids)             # any of them
+    gifts.update(conn, pid, options={"together": True})
+    assert [x["id"] for x in gifts.suggest(conn, pid, 5)] == [ids[2]]           # both in the photo
+    gifts.update(conn, pid, options={"people": [2]})
+    o = gifts.detail(conn, pid)["options"]
+    assert o["people"] == [2] and o["together"] is False and {x["id"] for x in gifts.suggest(conn, pid, 5)} == {ids[1], ids[2]}
+    legacy = gifts.create(conn, "One", "mug", options={"person": 1})
+    assert gifts.detail(conn, legacy)["options"]["people"] == [1]
+    copy = gifts.duplicate(conn, pid, "Both", people=[1, 2])
+    assert gifts.detail(conn, copy)["options"]["people"] == [1, 2]
+    assert gifts.detail(conn, gifts.duplicate(conn, pid, "Nobody", people=[]))["options"]["people"] == []

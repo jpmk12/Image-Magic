@@ -372,6 +372,10 @@ program only. Your photos and settings are kept.
   place picker as the viewer: nearby photos, place search, pasted coordinates or a map
   pin, with an overwrite tick for photos that already have a place), or move it to the
   trash in one go. The selection stays put after a location change so you can keep going.
+- **iCloud "has not finished indexing":** when Apple answers that the web copy of the library
+  isn't indexed yet (common after a fresh sign-in), the sync explains it and books its own retry
+  every 30 minutes, up to six times, while the app stays open; starting a sync yourself cancels
+  the booked retry.
 - **Hiding people in bulk:** on the People tab, hover a face and click the circle in its corner
   (or press **☑ Select**) to start ticking people; Shift-click takes a range, and the bar offers
   **Select all unnamed** and **Select unnamed with few photos** for the strangers face grouping
@@ -381,7 +385,9 @@ program only. Your photos and settings are kept.
   photo book, collage, mug, ornament or card. Every page gets ranked suggestions from the
   library: for a calendar month, that month's photos from the year you choose (next year's
   calendar draws on this year by default), from any year ("through the years") or the last
-  twelve months; optionally only photos of one person and only landscape frames. Favourites,
+  twelve months; optionally only photos of the people you pick (add them one after another;
+  any of them counts, or tick **Together only** for photos with all of them) and only landscape
+  frames. Favourites,
   holidays that fall on the page, named people and sharpness all lift a photo; a photo used on
   one page is not offered for another, and 🚫 keeps one out of the gift for good. **Fill empty
   pages** picks for you; you can also select photos on the Photos tab and use **🎁 Add to
