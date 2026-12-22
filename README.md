@@ -387,6 +387,20 @@ program only. Your photos and settings are kept.
   for good; **Look again** searches for new ones. You can also name a spot yourself from the
   location picker's map pin (★ Save the pin as a named place). Photos keep their own GPS; the
   place is a label on top.
+- **What kind of event it was:** every event now gets a kind and a proper name from signals the
+  catalog already has: the date (holidays; a birthday you set, so "Emma's 7th birthday"), who is
+  in the photos, the AI captions when you have them, the flying log, the named place ("Hike at
+  the lake", "A visit to Grandma's house", "A day at home"). With smart search on, the photos
+  themselves vote too (each kind has a few picture prompts: cake and candles, a trail, a ramp
+  full of aircraft, caps and gowns). Confident kinds show an icon on the Events cards and lead
+  the title; **What was it?** on any card lets you say (birthday, holiday, wedding, new baby,
+  school, sports, hike, beach, snow day, flight, ceremony, party, meal out, sightseeing, show,
+  pets, day at home), and your answer sticks. The search box understands "birthday parties",
+  "hikes with Emma", "flights", "ceremonies", "beach days", "snow days", "school days".
+- **Through the years:** the same thing year after year (Emma's birthdays, Christmas, hikes at
+  the lake, visits to Grandma's, flying) is listed under Events with its years and photo count.
+  **Make the album** keeps the best few photos from each year in time order; **All the photos**
+  and **▶ Replay** show the lot. The curator inbox proposes these series as album ideas as well.
 - **One search box that understands intent:** type it the way you would say it and the
   Photos tab shows what it understood as chips: people and groups ("the kids", "just Emma",
   "Emma without Jack", "my parents"), named places and towns ("at grandma's", "in Petra",

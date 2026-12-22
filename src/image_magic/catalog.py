@@ -104,7 +104,7 @@ class LibraryUnavailable(RuntimeError):
     """The photo folder is missing or looks unplugged; nothing was changed."""
 
 
-SCHEMA_VERSION = 48          # bump when SCHEMA, any module SCHEMA, MIGRATIONS or the indexes change
+SCHEMA_VERSION = 49          # bump when SCHEMA, any module SCHEMA, MIGRATIONS or the indexes change
 _verified: set[str] = set()  # db files whose schema this process has already brought up to date
 
 
@@ -137,6 +137,8 @@ def connect(db_file: Path) -> sqlite3.Connection:
             _add_columns(conn, t, cols)
         conn.commit()
     run_script(conn, events.SCHEMA)      # indexes a migrated column, so after the migrations
+    from . import eventkinds
+    eventkinds.ensure_columns(conn)
     from . import relations, stays
     run_script(conn, stays.SCHEMA)
     run_script(conn, relations.SCHEMA)

@@ -249,9 +249,27 @@ def event_ideas(conn: sqlite3.Connection, limit: int = 3) -> list[dict]:
     return out[:limit]
 
 
+def series_ideas(conn: sqlite3.Connection, limit: int = 4) -> list[dict]:
+    """The same thing year after year: birthdays, a holiday, hikes at one place."""
+    from . import eventkinds
+    rejected = _rejected(conn, "series")
+    titles = _album_titles(conn)
+    out = []
+    for s in eventkinds.series(conn):
+        if s["key"] in rejected or s["title"].lower() in titles:
+            continue
+        ids = eventkinds.best_per_year(conn, s["key"], 6)
+        if len(ids) < 6:
+            continue
+        out.append({"kind": "series", "ref": s["key"], "title": s["title"], "ids": ids,
+                    "why": f"{len(s['events'])} events across {len(s['years'])} years ({s['years'][0]}–{s['years'][-1]}): the best {len(ids)} photos, a few from each year.",
+                    "conf": round(min(0.9, 0.55 + 0.1 * len(s["years"])), 2)})
+    return out[:limit]
+
+
 def ideas(conn: sqlite3.Connection, db_key: str) -> list[dict]:
     out = []
-    for fn in (lambda: theme_ideas(conn, db_key), lambda: people_set_ideas(conn), lambda: place_ideas(conn), lambda: event_ideas(conn)):
+    for fn in (lambda: series_ideas(conn), lambda: theme_ideas(conn, db_key), lambda: people_set_ideas(conn), lambda: place_ideas(conn), lambda: event_ideas(conn)):
         try:
             out += fn()
         except Exception:

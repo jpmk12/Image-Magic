@@ -368,6 +368,15 @@ Service features (flying log, squadron yearbook) slot into S2 (log) and S9 (year
   pages for index/chapters/trips/events/albums (+ years with everything), stories and
   milestones inline, optional voice notes; `archive` job with progress; Home panel.
 - Phase 6 complete.
+- **Event kinds + series** (v0.68.0): `eventkinds.py` (`KINDS` with icon, name, caption words,
+  CLIP prompts; events columns `kind, kind_conf, label, series, kind_locked`; `classify` from
+  `_birthday_person`, `_holiday_on`, `_flying`, `_keywords`, `_stay`, CLIP votes; `clip_scores`;
+  `refresh` called at the end of `events.rebuild` and again with the model after smart-search
+  indexing in `jobs._index`; `set_kind` locks; `series`, `series_title`, `best_per_year`).
+  Browse `ekind`, `series`; `query.EVENT_WORDS`; `/api/events/series`, `/api/curate/event-kind`,
+  `/api/curate/series-album`; `albumideas.series_ideas` first in `ideas`. Page: icon + kind
+  button on event cards, "Through the years" cards. datewords only takes "birthday" as a date
+  for a person with one. SCHEMA_VERSION 49.
 - **Unified search** (v0.67.0): `query.py` (`parse` → filters + leftover `q` + `chips`
   [{label, keys}]; `_place_names` for cities, countries, stays (owner word), trips, albums;
   `MEDIA_WORDS`, `COUNT_WORDS`; `apply` used by `/api/photos`; `facets` over a temp id table).

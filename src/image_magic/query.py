@@ -28,6 +28,23 @@ MEDIA_WORDS = [
     (r"\b(?:no location|without (?:a )?location|unlocated|no gps)\b", {"nolocation": "1"}, "no location"),
     (r"\b(?:from|on|with|taken with|shot on|shot with)?\s*(?:my\s+)?(iphone(?:\s*\d+\w*)?|ipad|pixel|galaxy|canon|nikon|sony|fuji(?:film)?|gopro|drone|dji|leica|olympus|panasonic|lumix)\b", "camera", None),
 ]
+EVENT_WORDS = [
+    (r"\b(?:birthday\s+part(?:y|ies)|birthday\s+parties|birthdays)\b", "birthday"),
+    (r"\b(?:hikes?|hiking|trails?)\b", "hike"),
+    (r"\b(?:beach\s+days?|pool\s+days?|lake\s+days?)\b", "beach"),
+    (r"\b(?:snow\s+days?|sledding|skiing)\b", "snow"),
+    (r"\b(?:flights?|flying|sorties|missions)\b", "flight"),
+    (r"\b(?:ceremon(?:y|ies)|promotions?|retirements?|change of command)\b", "ceremony"),
+    (r"\b(?:parties|a party|cookouts?|barbecues?|bbqs?)\b", "party"),
+    (r"\b(?:games?|matches|practices?|meets?|tournaments?|sports)\b", "sports"),
+    (r"\b(?:school\s+days?|graduations?|first day of school|school events?)\b", "school"),
+    (r"\b(?:weddings?)\b", "wedding"),
+    (r"\b(?:sightseeing|museums?|landmarks?|tours?)\b", "sightseeing"),
+    (r"\b(?:concerts?|shows?|recitals?|plays)\b", "concert"),
+    (r"\b(?:meals? out|dinners? out|restaurants?|brunch(?:es)?)\b", "meal"),
+    (r"\b(?:days? at home|home days?|lazy days?)\b", "home"),
+    (r"\b(?:new baby|newborn)\b", "baby"),
+]
 COUNT_WORDS = [
     (r"\b(\d+|two|three|four|five|six|seven|eight|nine|ten)\s+or\s+more\s+people\b", 0),
     (r"\bmore\s+than\s+(\d+|one|two|three|four|five|six|seven|eight|nine)\s+people\b", 1),
@@ -119,6 +136,13 @@ def parse(conn: sqlite3.Connection, text: str, today: date | None = None) -> dic
         else:
             filters.update(f)
             chips.append({"label": lab, "keys": list(f)})
+    # kinds of event
+    from . import eventkinds
+    for pattern, kind in EVENT_WORDS:
+        if take(pattern):
+            filters["ekind"] = kind
+            chips.append({"label": eventkinds.KINDS[kind][0] + " " + eventkinds.KINDS[kind][1].lower() + "s", "keys": ["ekind"]})
+            break
     # how many people
     for pattern, extra in COUNT_WORDS:
         m = take(pattern)

@@ -133,6 +133,10 @@ def rebuild(conn: sqlite3.Connection) -> int:
     except sqlite3.OperationalError:
         pass
     locked = {r["id"]: r["title"] for r in conn.execute("SELECT id, title FROM events WHERE title_locked = 1")}
+    try:
+        labelled = {r["id"]: r["label"] for r in conn.execute("SELECT id, label FROM events WHERE label IS NOT NULL AND kind_conf >= 0.55")}
+    except sqlite3.OperationalError:
+        labelled = {}
     old_ids = {r["key"]: r["id"] for r in conn.execute("SELECT key, id FROM events")}
     # Who belonged to which event before: a rebuilt cluster that shares most of its photos with an old
     # event keeps that event's id (and so its title, story, voice notes and album filters).
@@ -169,6 +173,8 @@ def rebuild(conn: sqlite3.Connection) -> int:
         title, sub = _title(conn, members, keyword)
         if match is not None and match in locked:
             title = locked[match]
+        elif match is not None and match in labelled:          # keep the kind's prefix; the core is recomputed
+            title = f"{labelled[match]}: {title.split(': ', 1)[1] if ': ' in title else title}"[:120]
         cover = max(members, key=lambda m: m["q"])["id"]
         pts = [(m["lat"], m["lon"]) for m in members if m["lat"] is not None]
         lat = sum(p[0] for p in pts) / len(pts) if pts else None
@@ -198,6 +204,8 @@ def rebuild(conn: sqlite3.Connection) -> int:
         chunk = gone[i:i + 500]
         conn.execute(f"DELETE FROM events WHERE id IN ({','.join('?' * len(chunk))})", chunk)
     conn.commit()
+    from . import eventkinds
+    eventkinds.refresh(conn)          # what kind of event each one is, from dates, people, captions, places
     return len(clusters)
 
 
@@ -211,9 +219,16 @@ def events(conn: sqlite3.Connection, year: str | None = None, trip_id: int | Non
         where.append("trip_id = ?")
         args.append(int(trip_id))
     rows = conn.execute(
-        f"""SELECT id, title, subtitle, start_at, end_at, photo_count, cover_id, lat, lon, city, country, trip_id, title_locked
+        f"""SELECT id, title, subtitle, start_at, end_at, photo_count, cover_id, lat, lon, city, country, trip_id, title_locked,
+                   kind, kind_conf, label, series, kind_locked
             FROM events WHERE {' AND '.join(where)} ORDER BY start_at DESC LIMIT ?""", [*args, limit]).fetchall()
-    return [dict(r) for r in rows]
+    from . import eventkinds
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["icon"] = eventkinds.KINDS[d["kind"]][0] if d.get("kind") in eventkinds.KINDS else ""
+        out.append(d)
+    return out
 
 
 def event_for(conn: sqlite3.Connection, asset_id: int) -> dict | None:

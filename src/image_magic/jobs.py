@@ -332,6 +332,12 @@ class JobRunner:
                 self.state.message = f"Preparing smart search: {done:,} of {total:,} photos ({model.device})"
             n = search.index_photos(conn, settings.library, settings.originals, model,
                                     progress=prog, cancelled=self._cancel.is_set)
+            if not self._cancel.is_set():
+                from . import eventkinds
+                self.state.message = "Working out what kind of event each one was..."
+                changed = eventkinds.refresh(conn, str(settings.db), model)
+                if changed:
+                    self._add_log(f"Events: {changed:,} got a kind from the photos themselves.")
         finally:
             conn.close()
         if standalone:

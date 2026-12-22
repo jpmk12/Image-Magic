@@ -113,8 +113,9 @@ def parse(conn: sqlite3.Connection, text: str, today: date | None = None) -> dic
     if len(found) > 1 and not rel.get("together") and take(r"\btogether\b"):
         pass                                             # "emma and jack together": person + person2 already means both in the photo
     # "<name>'s 3rd birthday" / "first birthday"
-    m = take(r"\b(?:'s\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+birthday\b") or take(r"\b(?:'s\s+)?(" + "|".join(ORDINAL) + r")\s+birthday\b")
-    if m and found and found[0]["birthday"]:
+    has_bday = bool(found and found[0]["birthday"])          # only a named person with a birthday makes "birthday" a date
+    m = has_bday and (take(r"\b(?:'s\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+birthday\b") or take(r"\b(?:'s\s+)?(" + "|".join(ORDINAL) + r")\s+birthday\b"))
+    if m:
         n = int(m.group(1)) if m.group(1).isdigit() else ORDINAL[m.group(1)]
         b = date.fromisoformat(found[0]["birthday"][:10])
         try:
@@ -123,7 +124,7 @@ def parse(conn: sqlite3.Connection, text: str, today: date | None = None) -> dic
             day = b.replace(year=b.year + n, day=28)
         out["from"], out["to"] = (day - timedelta(days=3)).isoformat(), (day + timedelta(days=3)).isoformat()
         label.append(f"{n}{'st' if n == 1 else 'nd' if n == 2 else 'rd' if n == 3 else 'th'} birthday")
-    elif take(r"\b(?:'s\s+)?birthday\b") and found and found[0]["birthday"]:
+    elif has_bday and take(r"\b(?:'s\s+)?birthday\b"):
         md = found[0]["birthday"][5:10]
         out["birthday_md"] = md
         label.append("birthdays")

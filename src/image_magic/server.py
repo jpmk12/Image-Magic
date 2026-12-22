@@ -258,7 +258,7 @@ def find_photos(conn, settings, q: dict) -> list[tuple[int, float]]:
     text = (q.get("q") or text).strip()[:200]
     has_filters = any(q.get(k) for k in ("year", "country", "city", "trip", "kind", "person", "person2", "month", "day", "chapter", "event", "best",
                                          "favorite", "flying", "contributor", "_album_items", "from", "to", "days", "birthday_md", "stay",
-                                         "people", "together", "without", "only", "nobody", "min_people", "orient", "screenshot", "camera", "nolocation"))
+                                         "people", "together", "without", "only", "nobody", "min_people", "orient", "screenshot", "camera", "nolocation", "ekind", "series"))
     allowed = None
     if has_filters:
         allowed = browse.ids(conn, q)
@@ -504,6 +504,10 @@ def make_handler(app: App):
                 if path == "/api/albums":
                     from . import albums
                     return self._json(200, app.cached("albums", conn, lambda: albums.listing(conn), ttl=600))
+                if path == "/api/events/series":
+                    from . import eventkinds
+                    return self._json(200, {"series": [{k: v for k, v in s.items() if k != "ids"} for s in eventkinds.series(conn)],
+                                            "kinds": {k: {"icon": v[0], "name": v[1]} for k, v in eventkinds.KINDS.items()}})
                 if path == "/api/events":
                     from . import events
                     return self._json(200, app.cached(f"events:{q.get('year')}:{q.get('trip')}", conn,
@@ -1005,6 +1009,19 @@ def make_handler(app: App):
                             from . import events
                             events.rename(conn, int(data["id"]), str(data.get("title", "")))
                             return self._json(200, {"ok": True})
+                        if action == "event-kind":
+                            from . import eventkinds
+                            eventkinds.set_kind(conn, int(data["id"]), str(data.get("kind") or "") or None, data.get("label"))
+                            app._query_cache.clear()
+                            return self._json(200, {"ok": True})
+                        if action == "series-album":
+                            from . import albums, eventkinds
+                            key = str(data.get("key") or "")
+                            ids = eventkinds.best_per_year(conn, key, int(data.get("per_year") or 6)) if not data.get("all") else next((s["ids"] for s in eventkinds.series(conn) if s["key"] == key), [])
+                            if not ids:
+                                return self._json(400, {"error": "Nothing in that series yet"})
+                            aid = albums.create(conn, str(data.get("title") or eventkinds.series_title(conn, key)), "manual", ids=ids)
+                            return self._json(200, {"ok": True, "album": aid, "count": len(ids)})
                         if action == "trip-delete":
                             n = curate.delete_trip(conn, int(data["id"]))
                             from . import chapters
@@ -1035,7 +1052,7 @@ def make_handler(app: App):
                     try:
                         filters = {k: v for k, v in dict(data.get("filters") or {}).items() if k in
                                    ("trip", "chapter", "person", "year", "month", "day", "country", "city", "q", "event", "best", "flying", "album", "favorite", "loose", "stay",
-                                    "people", "together", "without", "only", "nobody", "min_people", "orient", "screenshot", "camera", "nolocation", "like")}
+                                    "people", "together", "without", "only", "nobody", "min_people", "orient", "screenshot", "camera", "nolocation", "like", "ekind", "series")}
                         if path.endswith("check"):
                             return self._json(200, share.check(conn, filters))
                         folder = share.export(conn, settings.originals, settings.library, filters,

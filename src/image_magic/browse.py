@@ -85,6 +85,12 @@ def _filters(params: dict, alias: str = "") -> tuple[str, list]:
     if params.get("event"):
         where.append(f"{a}event_id = ?")
         args.append(int(params["event"]))
+    if params.get("ekind"):
+        where.append(f"{a}event_id IN (SELECT id FROM events WHERE kind = ? AND kind_conf >= 0.55)")
+        args.append(str(params["ekind"]))
+    if params.get("series"):
+        where.append(f"{a}event_id IN (SELECT id FROM events WHERE series = ? AND kind_conf >= 0.55)")
+        args.append(str(params["series"]))
     if params.get("person"):
         where.append(f"{a}id IN (SELECT asset_id FROM faces WHERE person_id = ?)")
         args.append(int(params["person"]))
