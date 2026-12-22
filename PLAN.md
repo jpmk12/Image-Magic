@@ -368,6 +368,13 @@ Service features (flying log, squadron yearbook) slot into S2 (log) and S9 (year
   pages for index/chapters/trips/events/albums (+ years with everything), stories and
   milestones inline, optional voice notes; `archive` job with progress; Home panel.
 - Phase 6 complete.
+- **Faces across ages** (v0.69.0): `ages.py` (`face_years`, `period_centres` per 2 years,
+  `nearest`, `cooccur`, `suggestions` with BRIDGE_MIN 0.36 / BRIDGE_GAP_YEARS 4, `decline`).
+  `faces.group_faces` joins on max(overall, nearest-period) similarity against
+  `learning.person_thresholds` (merges lower, review "no" raises, clamped 0.35–0.60) and refuses
+  to merge groups that `_share_photo`. `confidence.queue` emits `agejoin:<from>-<into>` items with
+  compare faces; `decide` merges or declines; face "no" records the person. Inbox people cards
+  include the same question (`age_join` on the `face_merge` action; skip declines).
 - **Event kinds + series** (v0.68.0): `eventkinds.py` (`KINDS` with icon, name, caption words,
   CLIP prompts; events columns `kind, kind_conf, label, series, kind_locked`; `classify` from
   `_birthday_person`, `_holiday_on`, `_flying`, `_keywords`, `_stay`, CLIP votes; `clip_scores`;

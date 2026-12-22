@@ -419,6 +419,11 @@ def _load_vectors(conn: sqlite3.Connection, where: str = "", args: tuple = ()) -
     return ids, mat, rows
 
 
+def _share_photo(a: list[int], b: list[int], asset_of: dict[int, int]) -> bool:
+    sa = {asset_of.get(f) for f in a}
+    return any(asset_of.get(f) in sa for f in b)
+
+
 def group_faces(conn: sqlite3.Connection) -> dict:
     """Assign every face with a signature to a person. Keeps your decisions.
 
@@ -429,11 +434,13 @@ def group_faces(conn: sqlite3.Connection) -> dict:
     Returns counts.
     """
     ensure_schema(conn)
-    from . import learning
+    from . import ages, learning
     join_threshold = learning.get(conn, "face.join", JOIN_THRESHOLD)
+    per_person = learning.person_thresholds(conn, join_threshold)      # what your merges and "no"s taught about each person
     ids, mat, rows = _load_vectors(conn)
     if not len(ids):
         return {"people": 0, "assigned": 0}
+    years = ages.face_years(conn)
     person_of = {int(r["id"]): r["person_id"] for r in rows}
     locked = {int(r["id"]) for r in rows if r["locked"]}
     index = {int(i): k for k, i in enumerate(ids)}
@@ -452,6 +459,9 @@ def group_faces(conn: sqlite3.Connection) -> dict:
         return v / max(np.linalg.norm(v), 1e-8)
 
     centres = {pid: centre(f) for pid, f in members.items() if f}
+    # A person's look drifts over the years (children most of all): keep a centre per two-year
+    # period too, and let a face join on the centre nearest in time when the overall one is too far.
+    period = ages.period_centres(mat, index, members, years)
 
     # 2. Unassigned faces join an existing person if close enough.
     free = [int(f) for f in ids if person_of[int(f)] is None]
@@ -463,8 +473,14 @@ def group_faces(conn: sqlite3.Connection) -> dict:
         pids = list(centres)
         C = np.stack([centres[p] for p in pids])
         sims = C @ mat[index[fid]]
+        y = years.get(fid)
+        if y is not None:
+            for k_, p_ in enumerate(pids):
+                pc = ages.nearest(period.get(p_, {}), y, within=0)
+                if pc is not None:
+                    sims[k_] = max(sims[k_], float(pc @ mat[index[fid]]))
         k = int(np.argmax(sims))
-        if sims[k] >= join_threshold:
+        if sims[k] >= per_person.get(pids[k], join_threshold):
             pid = pids[k]
             person_of[fid] = pid
             members[pid].append(fid)
@@ -505,6 +521,7 @@ def group_faces(conn: sqlite3.Connection) -> dict:
 
     # 4. Merge near-identical unnamed groups (into named ones too). The similarity
     #    matrix is computed once; each merge updates one row/column.
+    asset_of = {r["id"]: r["asset_id"] for r in conn.execute("SELECT id, asset_id FROM faces WHERE vec IS NOT NULL")}
     pids = list(centres)
     if len(pids) > 1:
         C = np.stack([centres[p] for p in pids]).astype(np.float32)
@@ -519,6 +536,9 @@ def group_faces(conn: sqlite3.Connection) -> dict:
                 break
             a, b = pids[i], pids[j]
             if a in named and b in named:
+                S[i, j] = S[j, i] = -1
+                continue
+            if _share_photo(members.get(a, []), members.get(b, []), asset_of):   # one person is never in a photo twice
                 S[i, j] = S[j, i] = -1
                 continue
             keep, drop = (a, b) if (a in named or a < b) and b not in named else (b, a)

@@ -387,6 +387,16 @@ program only. Your photos and settings are kept.
   for good; **Look again** searches for new ones. You can also name a spot yourself from the
   location picker's map pin (★ Save the pin as a named place). Photos keep their own GPS; the
   place is a label on top.
+- **Faces across the years:** a face signature drifts as someone grows, so one child used to end
+  up as two or three "Who is this?" groups. Each person now has a centre per two-year period as
+  well as an overall one, and a new face joins on whichever is nearer in time. When an unnamed
+  group sits a few years before or after a named person, looks like them in the nearest period,
+  and never shares a photo with them (one person cannot be in a photo twice), the review queue
+  and the curator inbox ask "Is this also Emma, around age 5?" with the two faces side by side;
+  Yes merges the groups, No is remembered. Two groups that appear in the same photo are never
+  merged automatically any more (twins stay two people). The app also learns a threshold per
+  person: a merge you made at a given similarity lowers that person's bar, a face you took away
+  from them raises it, so a sibling pair that kept merging wrongly stops doing so.
 - **What kind of event it was:** every event now gets a kind and a proper name from signals the
   catalog already has: the date (holidays; a birthday you set, so "Emma's 7th birthday"), who is
   in the photos, the AI captions when you have them, the flying log, the named place ("Hike at

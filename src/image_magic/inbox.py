@@ -165,6 +165,18 @@ def _face_names(conn) -> list[dict]:
             out.append({"key": _key("face", ids, str(u["id"])), "kind": "people", "conf": 0.5, "ids": ids, "person_id": u["id"], "faces": face_ids,
                         "title": f"An unnamed person appears in {u['n']} photos", "why": "Naming them unlocks their story, searches and milestones.",
                         "yes": "Name them…", "alt": "Hide this group", "action": {"do": "face_name", "person": u["id"]}})
+    try:
+        from . import ages
+        seen = {c["person_id"] for c in out}
+        for s in ages.suggestions(conn):
+            if s["from"] in seen:
+                continue
+            out.append({"key": _key("agejoin", s["ids"], f"{s['from']}->{s['into']}"), "kind": "people", "conf": s["conf"], "ids": s["ids"], "person_id": s["from"],
+                        "faces": [s["face"]], "into": s["into"], "title": s["title"].rstrip("?") + f" ({s['n']} faces, {s['years']})", "why": s["why"],
+                        "compare": s["ids"][:1], "compare_faces": [s["match_face"]] if s["match_face"] else None, "compare_label": f"{s['name']} in {s['match_year']}" if s.get("match_year") else s["name"],
+                        "yes": f"Yes, it's {s['name']}", "alt": "Someone else…", "action": {"do": "face_merge", "from": s["from"], "into": s["into"], "age_join": s["sim"]}})
+    except Exception:
+        pass
     return out
 
 
@@ -349,6 +361,12 @@ def apply(conn, library, originals, card: dict, decision: str = "accepted", name
         for fid in a.get("detach") or []:
             faces.move_face(conn, int(fid), None)       # "not this person": those faces leave the group first
         fids = [r[0] for r in conn.execute("SELECT id FROM faces WHERE person_id = ?", (int(a["from"]),))]
+        if a.get("age_join") is not None:
+            from . import ages, learning
+            if decision == "accepted":
+                learning.record(conn, "age_join", "confirmed", float(a["age_join"]), {"from": int(a["from"]), "into": int(a["into"])})
+            else:
+                ages.decline(conn, int(a["from"]), int(a["into"]), float(a["age_join"]))
         faces.merge_people(conn, int(a["from"]), int(a["into"]))
         undo = {"do": "face_unmerge", "faces": fids}
     elif a.get("do") == "face_name":
@@ -398,6 +416,9 @@ def skip(conn, card: dict) -> None:
         albumideas.reject(conn, a["idea"]["kind"], a["idea"]["ref"])
     if a.get("do") == "trip_create":
         reject_for_trip(conn, 0, a.get("ids") or [])
+    if a.get("do") == "face_merge" and a.get("age_join") is not None:
+        from . import ages
+        ages.decline(conn, int(a["from"]), int(a["into"]), float(a["age_join"]))
     conn.execute("INSERT OR REPLACE INTO inbox_decisions (key, decision, undo, title, created) VALUES (?, 'skipped', NULL, ?, ?)",
                  (card["key"], card.get("title", ""), _now()))
     from . import learning

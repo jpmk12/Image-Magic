@@ -177,6 +177,20 @@ def queue(conn: sqlite3.Connection, n: int = QUEUE_SIZE) -> dict:
             items.append({"key": f"face:{fid}", "kind": "face", "confidence": round(c, 2), "asset_id": r["asset_id"], "face_id": fid,
                           "person_id": r["person_id"], "person_name": r["name"], "title": f"Is this {r['name'] or 'the same unnamed person'}?",
                           "detail": "The face only loosely matches the group."})
+    try:
+        from . import ages
+        for s in ages.suggestions(conn):
+            key = f"agejoin:{s['from']}-{s['into']}"
+            if key in done:
+                continue
+            asset = conn.execute("SELECT asset_id FROM faces WHERE id = ?", (s["face"],)).fetchone()
+            items.append({"key": key, "kind": "agejoin", "confidence": s["conf"], "asset_id": asset[0] if asset else None, "face_id": s["face"],
+                          "person_id": s["into"], "person_name": s["name"], "title": s["title"], "detail": s["why"],
+                          "compare": [asset[0] if asset else None] + ([conn.execute("SELECT asset_id FROM faces WHERE id = ?", (s["match_face"],)).fetchone()[0]] if s["match_face"] else []),
+                          "compare_faces": [s["face"]] + ([s["match_face"]] if s["match_face"] else []),
+                          "compare_label": f"{s['name']} in {s['match_year']}" if s.get("match_year") else s["name"], "sim": s["sim"]})
+    except Exception:
+        pass
     for ch in conn.execute("SELECT id, title, start_at, cover_id FROM chapters WHERE auto = 1").fetchall():
         c = chapter_confidence(conn, ch["id"])
         if c is not None and c < 0.8 and f"chapter:{ch['id']}" not in done:
@@ -212,17 +226,38 @@ def decide(conn: sqlite3.Connection, key: str, decision: str) -> None:
     if decision not in ("confirmed", "dismissed"):
         raise ValueError("decision must be confirmed or dismissed")
     kind, _, ident = key.partition(":")
-    ident = int(ident)
     from . import learning
+    if kind == "agejoin":
+        src, dst = (int(x) for x in ident.split("-"))
+        from . import ages, faces
+        sim = None
+        try:
+            sim = next((s["sim"] for s in ages.suggestions(conn, limit=200) if s["from"] == src and s["into"] == dst), None)
+        except Exception:
+            pass
+        if decision == "confirmed":
+            faces.merge_people(conn, src, dst)
+            learning.record(conn, "age_join", "confirmed", sim, {"from": src, "into": dst})
+        else:
+            ages.decline(conn, src, dst, sim)
+        conn.execute("INSERT OR REPLACE INTO reviews (key, decision, created) VALUES (?, ?, ?)",
+                     (key, decision, datetime.now(timezone.utc).isoformat(timespec="seconds")))
+        conn.commit()
+        return
+    ident = int(ident)
     value = None
+    detail: dict = {"key": key}
     try:
         if kind == "face":
             value = learning.face_similarity(conn, ident)
+            r = conn.execute("SELECT person_id FROM faces WHERE id = ?", (ident,)).fetchone()
+            if r and r["person_id"]:
+                detail["person"] = int(r["person_id"])
         elif kind == "trip":
             value = trip_confidence(conn, ident)
     except Exception:
         value = None
-    learning.record(conn, f"review:{kind}", decision, value, {"key": key})
+    learning.record(conn, f"review:{kind}", decision, value, detail)
     if kind == "trip":
         if decision == "confirmed":
             conn.execute("UPDATE assets SET trip_manual = 1 WHERE id = ?", (ident,))

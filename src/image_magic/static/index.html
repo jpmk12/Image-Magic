@@ -1834,7 +1834,7 @@ async function loadReviewQueue() {
   for (const it of q.items) {
     const row = document.createElement("div"); row.className = "row"; row.style.margin = "6px 0"; row.style.alignItems = "center";
     const t = tileFor({ id: it.asset_id, kind: "photo" }, [{ id: it.asset_id, kind: "photo" }], 0); t.style.width = "64px";
-    if (it.kind === "face" && it.face_id) { t.replaceChildren(); const im = document.createElement("img"); im.src = media("face", it.face_id); im.alt = ""; t.append(im); }
+    if ((it.kind === "face" || it.kind === "agejoin") && it.face_id) { t.replaceChildren(); const im = document.createElement("img"); im.src = media("face", it.face_id); im.alt = ""; t.append(im); }
     const txt = document.createElement("div"); txt.style.flex = "1";
     const title = document.createElement("div"); title.textContent = it.title;
     const d = document.createElement("div"); d.className = "small muted"; d.textContent = `${it.detail} ${Math.round(it.confidence * 100)}% sure.`;
@@ -1844,7 +1844,7 @@ async function loadReviewQueue() {
     no.title = it.kind === "chapter" ? "Leaves the chapter as it is; edit it on the Timeline" : "";
     const decide = async dec => { try { await api("/api/review-queue/decide", { key: it.key, decision: dec }); toast(dec === "confirmed" ? "✓ Kept" : "✓ Undone"); } catch (e) { toast(e.message); } loadReviewQueue(); refresh(); };
     yes.onclick = () => decide("confirmed"); no.onclick = () => decide(it.kind === "chapter" ? "confirmed" : "dismissed");
-    const open = () => openReview({ key: it.key, kind: it.kind === "face" ? "people" : it.kind, title: it.title, why: it.detail, conf: it.confidence, yes: yes.textContent,
+    const open = () => openReview({ key: it.key, kind: it.kind === "face" || it.kind === "agejoin" ? "people" : it.kind, title: it.title, why: it.detail, conf: it.confidence, yes: yes.textContent,
       ids: [it.asset_id], faces: it.face_id ? [it.face_id] : null, big: true, action: { do: "review" },
       context: it.context || [], compare: it.compare || [], compareFaces: it.compare_faces || null, compareLabel: it.compare_label || "" },
       { accept: () => decide("confirmed"), skip: () => decide(it.kind === "chapter" ? "confirmed" : "dismissed"), skipLabel: no.textContent });

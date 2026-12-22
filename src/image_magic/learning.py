@@ -99,6 +99,30 @@ def people_similarity(conn: sqlite3.Connection, a: int, b: int) -> float | None:
     return None
 
 
+PERSON_RANGE = (0.35, 0.60)
+
+
+def person_thresholds(conn: sqlite3.Connection, default: float) -> dict[int, float]:
+    """A join threshold per person from your own decisions: a merge into them at similarity s says
+    s is still them (threshold drops toward s); a face you took away from them at similarity s says
+    s is not enough (threshold rises above s). One decision is enough: it is about that one person."""
+    out: dict[int, float] = {}
+    try:
+        for r in conn.execute("SELECT kind, outcome, value, detail FROM decision_log WHERE value IS NOT NULL AND detail IS NOT NULL "
+                              "AND kind IN ('people_merge', 'review:face', 'age_join') ORDER BY id"):
+            d = json.loads(r["detail"] or "{}")
+            s = float(r["value"])
+            if r["kind"] in ("people_merge", "age_join") and r["outcome"] in ("done", "confirmed") and d.get("into"):
+                pid = int(d["into"])
+                out[pid] = min(out.get(pid, default), max(PERSON_RANGE[0], s - 0.01))
+            elif r["kind"] == "review:face" and r["outcome"] == "dismissed" and d.get("person"):
+                pid = int(d["person"])
+                out[pid] = max(out.get(pid, default), min(PERSON_RANGE[1], s + 0.02))
+    except (sqlite3.Error, ValueError, TypeError):
+        return {}
+    return out
+
+
 def _clamp(key: str, v: float) -> float:
     lo, hi = RANGES[key]
     return max(lo, min(hi, v))
