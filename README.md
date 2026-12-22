@@ -376,6 +376,23 @@ program only. Your photos and settings are kept.
   isn't indexed yet (common after a fresh sign-in), the sync explains it and books its own retry
   every 30 minutes, up to six times, while the app stays open; starting a sync yourself cancels
   the booked retry.
+- **Places you return to:** the app finds spots you keep photographing (photos on at least four
+  different days over more than one visit, or a long run of days: home, a grandparents' house,
+  base housing, the lake, an air base you pass through) and lists them under *Trips & events →
+  Places you return to*, with a guessed name (Home for the chapter home, the installation's name
+  near a base, otherwise "A spot in <town>"). Click a name to rename it once; every photo inside
+  the circle, past and future, carries the name, and it shows up as a Place chip on the Photos
+  tab, in the location picker's search, in shares and smart albums. The kind (home, family,
+  base, work, place) sets the icon and how wide the circle is. **Not a place** forgets a spot
+  for good; **Look again** searches for new ones. You can also name a spot yourself from the
+  location picker's map pin (★ Save the pin as a named place). Photos keep their own GPS; the
+  place is a label on top.
+- **Filling location gaps:** a photo without GPS taken minutes from a located one already
+  borrowed its spot ("from photos taken minutes apart"). Now one with located photos a few hours
+  before and after on the same day, within six hours each way and agreeing with each other, gets
+  the spot between them, marked "a guess from photos taken the same day". These guesses sit at
+  lower confidence, so a trip built on one shows in the review queue, and they are recomputed
+  whenever real locations arrive or change.
 - **Hiding people in bulk:** on the People tab, hover a face and click the circle in its corner
   (or press **☑ Select**) to start ticking people; Shift-click takes a range, and the bar offers
   **Select all unnamed** and **Select unnamed with few photos** for the strangers face grouping

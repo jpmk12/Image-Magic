@@ -46,7 +46,7 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
 def trip_confidences(conn: sqlite3.Connection, trip_id: int) -> dict[int, float]:
     """asset id -> confidence for every automatically assigned photo of a trip."""
     t = conn.execute("SELECT lat, lon FROM trips WHERE id = ?", (trip_id,)).fetchone()
-    rows = conn.execute("SELECT id, lat, lon, trip_manual FROM assets WHERE trip_id = ? AND missing = 0", (trip_id,)).fetchall()
+    rows = conn.execute("SELECT id, lat, lon, trip_manual, location_source FROM assets WHERE trip_id = ? AND missing = 0", (trip_id,)).fetchall()
     if not t or not rows:
         return {}
     clat, clon = t["lat"], t["lon"]
@@ -66,7 +66,10 @@ def trip_confidences(conn: sqlite3.Connection, trip_id: int) -> dict[int, float]
             out[r["id"]] = 0.5
         else:
             ratio = dists[r["id"]] / scale
-            out[r["id"]] = 0.95 if ratio <= 1 else max(0.2, 0.95 - (ratio - 1) * 0.3)
+            c = 0.95 if ratio <= 1 else max(0.2, 0.95 - (ratio - 1) * 0.3)
+            if r["location_source"] == "sameday":      # a guess from same-day neighbours hours apart: less sure
+                c = min(c, 0.7)
+            out[r["id"]] = c
     return out
 
 
@@ -165,7 +168,7 @@ def queue(conn: sqlite3.Connection, n: int = QUEUE_SIZE) -> dict:
             if c < 0.9 and f"trip:{aid}" not in done:
                 items.append({"key": f"trip:{aid}", "kind": "trip", "confidence": round(c, 2), "asset_id": aid, "trip_id": t["id"], "trip_title": t["title"],
                               "title": f"Is this photo from the {t['title']} trip?",
-                              "detail": "It has no location, so it joined by date." if c == 0.5 else "It was taken far from the rest of the trip."})
+                              "detail": "It has no location, so it joined by date." if c == 0.5 else "Its location is a guess from photos taken hours apart the same day." if c == 0.7 else "It was taken far from the rest of the trip."})
     face_rows = {r["id"]: r for r in conn.execute(
         "SELECT f.id, f.asset_id, f.person_id, p.name FROM faces f JOIN persons p ON p.id = f.person_id WHERE p.hidden = 0")}
     for fid, c in face_confidences(conn).items():

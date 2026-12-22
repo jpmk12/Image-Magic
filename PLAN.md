@@ -368,6 +368,15 @@ Service features (flying log, squadron yearbook) slot into S2 (log) and S9 (year
   pages for index/chapters/trips/events/albums (+ years with everything), stories and
   milestones inline, optional voice notes; `archive` job with progress; Home panel.
 - Phase 6 complete.
+- **Stays + same-day gap filling** (v0.65.0): `stays.py` (`stays`, `stay_rejections`,
+  `assets.stay_id`; `detect` on a 250 m grid with MIN_DAYS/MIN_VISITS/MANY_DAYS, names from
+  chapter homes, `places._bases()` or the town; `assign`, `rename`, `set_kind`, `create`,
+  `remove` with rejection by coordinates, `search`, `by_name`), run after chapters in
+  `catalog.scan`. `/api/stays`, `/api/stays/<rename|kind|remove|create|refresh>`, stays first
+  in `/api/places/search`, `stay` browse filter + facet + share/album key. `locations._pass`
+  with the `sameday` source (SAMEDAY_HOURS = 6, both neighbours same day, agreeing), capped at
+  0.7 in `confidence.trip_confidences`. Page: "Places you return to" cards, ★ Save the pin.
+  SCHEMA_VERSION 47.
 - **Several people per gift + indexing retry** (v0.64.0): gift options `people` (any) and
   `together` (all), `person` kept in step; chips in both gift dialogs. `jobs.INDEXING_NEEDLE`,
   `_plan_retry`, `retry_due`, picked up by `auto_sync_tick` every 30 s; `RETRY_MAX = 6`.

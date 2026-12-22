@@ -62,6 +62,7 @@ MIGRATIONS = {
     "trip_id": "INTEGER",
     "private": "INTEGER NOT NULL DEFAULT 0",   # never sent to AI, never shared
     "trip_manual": "INTEGER NOT NULL DEFAULT 0",   # 1 = you chose this photo's trip
+    "stay_id": "INTEGER",                          # the named place (stays) this photo falls in
     "phash": "INTEGER",                            # perceptual hash for look-alike detection
     "quality_score": "REAL",                       # local 0-100 quality (quality.py)
     "burst_id": "INTEGER",                         # first photo of a burst of look-alikes
@@ -103,7 +104,7 @@ class LibraryUnavailable(RuntimeError):
     """The photo folder is missing or looks unplugged; nothing was changed."""
 
 
-SCHEMA_VERSION = 46          # bump when SCHEMA, any module SCHEMA, MIGRATIONS or the indexes change
+SCHEMA_VERSION = 47          # bump when SCHEMA, any module SCHEMA, MIGRATIONS or the indexes change
 _verified: set[str] = set()  # db files whose schema this process has already brought up to date
 
 
@@ -136,6 +137,8 @@ def connect(db_file: Path) -> sqlite3.Connection:
             _add_columns(conn, t, cols)
         conn.commit()
     run_script(conn, events.SCHEMA)      # indexes a migrated column, so after the migrations
+    from . import stays
+    run_script(conn, stays.SCHEMA)
     conn.execute("CREATE INDEX IF NOT EXISTS idx_assets_country ON assets(country_code)")
     # The gallery filters compare substr(taken_at, ...) all the time; expression indexes make those cheap at 16k+.
     conn.execute("CREATE INDEX IF NOT EXISTS idx_assets_year ON assets(substr(taken_at, 1, 4))")
@@ -350,6 +353,8 @@ def scan(conn: sqlite3.Connection, originals: Path, progress=None, cancelled=lam
     result.places_added, result.trips = places.refresh(conn)
     from . import chapters, events
     chapters.rebuild(conn)
+    from . import stays
+    stays.refresh(conn)                  # after chapters: a spot at the chapter home is named Home
     if rebuild_events:
         events.rebuild(conn)      # the job runner passes False and rebuilds once after quality scoring
     set_meta(conn, "last_scan", now_iso())

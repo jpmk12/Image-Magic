@@ -68,6 +68,9 @@ def _filters(params: dict, alias: str = "") -> tuple[str, list]:
     if params.get("city"):
         where.append(f"{a}city = ?")
         args.append(params["city"])
+    if params.get("stay"):
+        where.append(f"{a}stay_id = ?")
+        args.append(int(params["stay"]))
     if params.get("trip"):
         where.append(f"{a}trip_id = ?")
         args.append(int(params["trip"]))
@@ -218,9 +221,16 @@ def facets(conn: sqlite3.Connection) -> dict:
     by_country: dict[str, list] = {}
     for c in cities:
         by_country.setdefault(c["code"], []).append({"name": c["name"], "n": c["n"]})
+    try:
+        stays = [dict(r) for r in conn.execute(
+            f"""SELECT s.id, s.name, s.kind, COUNT(a.id) AS n FROM stays s JOIN assets a ON a.stay_id = s.id
+                WHERE a.missing = 0 AND a.duplicate_of IS NULL AND a.kind != 'live_video' GROUP BY s.id ORDER BY n DESC LIMIT 60""")]
+    except sqlite3.OperationalError:
+        stays = []
     return {
         "years": [dict(y) for y in years],
         "countries": [{**dict(c), "cities": by_country.get(c["code"], [])[:50]} for c in countries],
+        "stays": stays,
     }
 
 

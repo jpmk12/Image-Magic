@@ -257,7 +257,7 @@ def find_photos(conn, settings, q: dict) -> list[tuple[int, float]]:
     q = browse.expand(conn, q)
     text = (q.get("q") or text).strip()[:200]
     has_filters = any(q.get(k) for k in ("year", "country", "city", "trip", "kind", "person", "person2", "month", "day", "chapter", "event", "best",
-                                         "favorite", "flying", "contributor", "_album_items", "from", "to", "days", "birthday_md"))
+                                         "favorite", "flying", "contributor", "_album_items", "from", "to", "days", "birthday_md", "stay"))
     allowed = None
     if has_filters:
         allowed = browse.ids(conn, q)
@@ -269,6 +269,16 @@ def find_photos(conn, settings, q: dict) -> list[tuple[int, float]]:
     elif not hits and not describe.counts(conn)["described"]:
         raise ValueError("Search isn't set up yet. Turn on smart search or AI descriptions from the Home tab.")
     return hits
+
+
+def stays_touch(conn) -> None:
+    """Re-label photos by place after the next statement changes a location (runs first, so the
+    assignment below sees the old state; the scan that follows a change catches the rest)."""
+    try:
+        from . import stays
+        stays.assign(conn)
+    except Exception:
+        pass
 
 
 def _open_folder(path: Path) -> None:
@@ -392,7 +402,7 @@ def make_handler(app: App):
                     return self._json(200, app.jobs.log_since(since))
                 if path.startswith(("/api/photos", "/api/photo/", "/api/facets", "/api/trips", "/api/replay",
                                     "/api/map", "/api/people", "/api/timeline", "/api/story", "/api/memories",
-                                    "/api/shuffle", "/api/similar/", "/api/review", "/api/context/", "/api/curate/", "/api/events", "/api/home", "/api/voice/", "/api/compare/", "/api/flying", "/api/book", "/api/review-queue", "/api/family", "/api/cleanup", "/api/albums", "/api/places/", "/api/daily", "/api/ids", "/api/inbox", "/api/bursts", "/api/trash", "/api/holidays", "/api/learning", "/api/gifts", "/media/")):
+                                    "/api/shuffle", "/api/similar/", "/api/review", "/api/context/", "/api/curate/", "/api/events", "/api/home", "/api/voice/", "/api/compare/", "/api/flying", "/api/book", "/api/review-queue", "/api/family", "/api/cleanup", "/api/albums", "/api/places/", "/api/daily", "/api/ids", "/api/inbox", "/api/bursts", "/api/trash", "/api/holidays", "/api/learning", "/api/gifts", "/api/stays", "/media/")):
                     return self._browse(path, self._query())
             except Exception as e:
                 return self._json(500, {"error": str(e)})
@@ -461,9 +471,12 @@ def make_handler(app: App):
                 if path == "/api/ids":
                     ids_ = sorted(browse.ids(conn, q))[:5000]
                     return self._json(200, {"ids": ids_, "total": len(ids_)})
+                if path == "/api/stays":
+                    from . import stays
+                    return self._json(200, stays.listing(conn))
                 if path == "/api/places/search":
-                    from . import places
-                    return self._json(200, places.search(str(q.get("q") or ""), 8))
+                    from . import places, stays
+                    return self._json(200, stays.search(conn, str(q.get("q") or "")) + places.search(str(q.get("q") or ""), 8))
                 if path == "/api/facets":
                     return self._json(200, app.cached("facets", conn, lambda: browse.facets(conn)))
                 if path == "/api/trips":
@@ -986,7 +999,7 @@ def make_handler(app: App):
                     settings, conn = app.db()
                     try:
                         filters = {k: v for k, v in dict(data.get("filters") or {}).items() if k in
-                                   ("trip", "chapter", "person", "year", "month", "day", "country", "city", "q", "event", "best", "flying", "album", "favorite", "loose")}
+                                   ("trip", "chapter", "person", "year", "month", "day", "country", "city", "q", "event", "best", "flying", "album", "favorite", "loose", "stay")}
                         if path.endswith("check"):
                             return self._json(200, share.check(conn, filters))
                         folder = share.export(conn, settings.originals, settings.library, filters,
@@ -1007,6 +1020,30 @@ def make_handler(app: App):
                         conn.close()
                 if path in ("/api/story/write", "/api/story/save", "/api/ask"):
                     return self._ai_action(path, data)
+                if path.startswith("/api/stays/"):
+                    from . import stays
+                    settings, conn = app.db()
+                    try:
+                        action = path.rsplit("/", 1)[1]
+                        sid = int(data.get("id") or 0)
+                        if action == "rename":
+                            stays.rename(conn, sid, str(data.get("name") or ""), data.get("kind"))
+                        elif action == "kind":
+                            stays.set_kind(conn, sid, str(data.get("kind") or ""))
+                        elif action == "remove":
+                            stays.remove(conn, sid)
+                        elif action == "create":
+                            return self._json(200, {"id": stays.create(conn, str(data.get("name") or ""), float(data["lat"]), float(data["lon"]),
+                                                                       str(data.get("kind") or "place"), int(data.get("radius") or stays.RADIUS_M))})
+                        elif action == "refresh":
+                            return self._json(200, stays.refresh(conn))
+                        else:
+                            return self._json(404, {"error": "not found"})
+                        return self._json(200, {"ok": True})
+                    except ValueError as e:
+                        return self._json(400, {"error": str(e)})
+                    finally:
+                        conn.close()
                 if path.startswith("/api/gifts/"):
                     from . import gifts, share
                     settings, conn = app.db()
@@ -1158,7 +1195,7 @@ def make_handler(app: App):
                             lat, lon = src["lat"], src["lon"]
                         else:
                             lat, lon = float(data["lat"]), float(data["lon"])
-                        n = locations.set_manual(conn, ids, lat, lon, bool(data.get("overwrite")))
+                        n = stays_touch(conn) or locations.set_manual(conn, ids, lat, lon, bool(data.get("overwrite")))
                         from . import inbox
                         inbox.rebuild_after(conn)
                         return self._json(200, {"changed": n})

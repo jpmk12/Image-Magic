@@ -13,14 +13,15 @@ def test_trip_confidence_and_queue(tmp_path):
         make_photo(orig / f"h{i}.jpg", datetime(2019, 1, 1, 12) + timedelta(days=i * 4), HOME)
     for i in range(6):
         make_photo(orig / f"jo{i}.jpg", datetime(2019, 3, 10, 9) + timedelta(hours=12 * i), PETRA)
-    make_photo(orig / "nogps.jpg", datetime(2019, 3, 11, 15))                       # joins the trip by date only
+    make_photo(orig / "nogps.jpg", datetime(2019, 3, 11, 15))                       # joins the trip by date only; same-day neighbours give it a guessed spot (0.7)
     make_photo(orig / "far.jpg", datetime(2019, 3, 12, 15), (PETRA[0] + 1.5, PETRA[1]))   # ~170 km from the rest
     conn = catalog.connect(lib / "library.db")
     catalog.scan(conn, orig)
     trip = conn.execute("SELECT id FROM trips").fetchone()[0]
     confs = confidence.trip_confidences(conn, trip)
     by_path = {r["path"]: r["id"] for r in conn.execute("SELECT id, path FROM assets")}
-    assert confs[by_path["nogps.jpg"]] == 0.5 and confs[by_path["jo0.jpg"]] == 0.95 and confs[by_path["far.jpg"]] < 0.9
+    assert confs[by_path["nogps.jpg"]] == 0.7 and confs[by_path["jo0.jpg"]] == 0.95 and confs[by_path["far.jpg"]] < 0.9
+    assert conn.execute("SELECT location_source FROM assets WHERE path = 'nogps.jpg'").fetchone()[0] == "sameday"
     assert confidence.trip_confidence(conn, by_path["h0.jpg"]) is None
     q = confidence.queue(conn)
     keys = {i["key"] for i in q["items"]}

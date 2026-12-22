@@ -871,6 +871,13 @@
     </div>
     <div class="trips" id="gifts"></div>
     <p class="muted small" id="gifts-empty" style="display:none">No gifts yet. Start a calendar for next year and let the app fill the months with the best photo from each one.</p>
+    <div class="row" style="justify-content:space-between;margin:28px 0 8px">
+      <h2 style="margin:0">Places you return to</h2>
+      <div class="row"><button class="btn" id="stays-refresh" title="Look for spots with photos on several days over more than one visit">Look again</button>
+        <span class="muted small">Spots you keep photographing: home, family, bases, the lake. Click a name to rename it; every photo there, past and future, carries the name.</span></div>
+    </div>
+    <div class="trips" id="stays"></div>
+    <p class="muted small" id="stays-empty" style="display:none">Nothing yet. Places appear once a spot has photos on four different days across more than one visit.</p>
     <h2 style="margin:28px 0 0">Trips</h2>
     <p class="muted small">Trips are found automatically: photos taken more than 100 km from home, grouped by date.</p>
     <div class="trips" id="trips"></div>
@@ -1181,6 +1188,7 @@
           <div class="row" style="margin-bottom:8px"><input type="text" id="loc-paste" placeholder="Paste from Google Maps: coordinates (right-click a spot → click the numbers) or a share link" style="flex:1;min-width:0"><button class="btn" id="loc-paste-go" title="Place the pin at the pasted spot">Place pin</button></div>
           <div id="loc-mapbox" style="height:300px;border-radius:12px;overflow:hidden;background:var(--soft)"></div>
           <p class="small muted" id="loc-mapnote">Click the map to place the pin, or paste coordinates or a Google / Apple Maps link above. Short maps.app.goo.gl links are expanded online (one request, nothing else sent).</p>
+          <button class="btn" id="loc-save-place" title="Name this spot so photos here are always labelled">★ Save the pin as a named place…</button>
         </div>
         <div id="loc-copy" class="loc-pane hidden"><p class="small muted">Pick one photo that has the right location; the selection takes its place.</p><div id="loc-donors" class="mem-row"></div></div>
       </div>
@@ -1390,7 +1398,7 @@ function showTab(name) {
   document.querySelector("main").classList.toggle("wide", ["photos", "trips", "map", "organize"].includes(name));
   if (name === "settings") loadSettings();
   if (name === "photos") ensurePhotos();
-  if (name === "trips") { loadTrips(); loadEvents(); loadAlbums(); loadGifts(); }
+  if (name === "trips") { loadTrips(); loadEvents(); loadAlbums(); loadGifts(); loadStays(); }
   if (name === "organize") loadOrganize();
   if (name === "home") refresh.stamp = null;
   if (name === "people") loadPeople();
@@ -2215,7 +2223,7 @@ function setFilters(f) {
   $("#f-q").value = f.q || ""; $("#f-q-clear").classList.toggle("hidden", !f.q);
   fillCities();
   const chip = $("#f-trip");
-  const label = f.trip ? "Trip: " + (f.tripTitle || "") : f.person ? "Person: " + (f.personName || "")
+  const label = f.stay ? "Place: " + (f.stayTitle || "") : f.trip ? "Trip: " + (f.tripTitle || "") : f.person ? "Person: " + (f.personName || "")
     : f.chapter ? "Chapter: " + (f.chapterTitle || "") : f.event ? "Event: " + (f.eventTitle || "") : f.burst ? (f.burstTitle || "Burst") : f.flying ? (f.eventTitle || f.monthTitle || "Aircraft") : f.contributor ? (f.eventTitle || "Added by " + f.contributor) : f.album ? "Album: " + (f.albumTitle || "") : f.ids ? (f.eventTitle || "Suggested photos")
     : (f.month || f.day) ? (f.monthTitle || f.month || f.day) : "";
   chip.classList.toggle("hidden", !label);
@@ -2351,7 +2359,7 @@ async function loadMorePhotos() {
   grid.loading = true;
   const mine = grid;
   const q = new URLSearchParams({ offset: grid.offset, limit: PAGE });
-  for (const k of ["q", "year", "country", "city", "trip", "kind", "person", "month", "day", "chapter", "event", "best", "burst", "flying", "contributor", "favorite", "loose", "album", "person2", "ids"]) if (grid.filters[k]) q.set(k, grid.filters[k]);
+  for (const k of ["q", "year", "country", "city", "trip", "kind", "person", "month", "day", "chapter", "event", "best", "burst", "flying", "contributor", "favorite", "loose", "album", "person2", "ids", "stay"]) if (grid.filters[k]) q.set(k, grid.filters[k]);
   try {
     const res = await api("/api/photos?" + q);
     if (mine !== grid) return;  // filters changed meanwhile
@@ -2448,7 +2456,7 @@ async function openLightbox(i, items) {
       if (desc && desc.text) add("Text in photo", desc.text);
     }
     add("Taken", d.taken_at ? new Date(d.taken_at).toLocaleString() : "");
-    add("Place", ([d.city, d.region, d.country].filter(Boolean).join(", ") || "No location") + ({ nearby: " (from photos taken minutes apart)", icloud: " (from iCloud's record)", video: " (from the video)", manual: " (set by you)" }[d.location_source] || ""),
+    add("Place", ([d.city, d.region, d.country].filter(Boolean).join(", ") || "No location") + ({ nearby: " (from photos taken minutes apart)", sameday: " (a guess from photos taken the same day)", icloud: " (from iCloud's record)", video: " (from the video)", manual: " (set by you)" }[d.location_source] || ""),
       () => openLocation([d.id], d.taken_at ? fmtDate(d.taken_at) : "this photo"));
     if (d.title) add("Title", d.title);
     if (d.favorite) add("Favourite", "♥ Hearted in iCloud Photos");
@@ -2832,6 +2840,38 @@ $("#loc-apply").onclick = async () => {
     if (!$("#tab-photos").classList.contains("hidden") && grid.loaded && lbIndex < 0) { const keep = new Set(sel.ids); setFilters(grid.filters); if (sel.on) { sel.ids = keep; setTimeout(() => setSelectMode(true), 400); } }
     if (!$("#tab-organize").classList.contains("hidden")) loadOrganize(); if (lbIndex >= 0) openLightbox(lbIndex, lbItems === grid.items ? undefined : lbItems);
   } catch (e) { $("#loc-note").textContent = e.message; }
+};
+
+// ---- stays: places you return to
+const STAY_KINDS = { home: "Home", family: "Family", base: "Base", work: "Work", place: "Place" };
+async function loadStays() {
+  const list = await api("/api/stays").catch(() => []);
+  $("#stays-empty").style.display = list.length ? "none" : "";
+  $("#stays").replaceChildren(...list.map(s => {
+    const b = document.createElement("button"); b.className = "trip";
+    const img = document.createElement("img"); img.loading = "lazy"; img.alt = ""; if (s.cover_id) img.src = media("thumb", s.cover_id);
+    const body = document.createElement("div"); body.className = "body";
+    const title = document.createElement("div"); title.className = "t"; title.textContent = (s.kind === "home" ? "🏠 " : s.kind === "family" ? "👪 " : s.kind === "base" ? "✈ " : "") + s.name; title.title = "Click to rename";
+    const sub = document.createElement("div"); sub.className = "muted small";
+    sub.textContent = `${STAY_KINDS[s.kind] || "Place"}${s.city ? " · " + s.city : ""} · ${fmt(s.photo_count)} photos on ${fmt(s.days)} days` + (s.first_year ? ` · ${s.first_year}${s.last_year !== s.first_year ? "–" + s.last_year : ""}` : "") + (s.named ? "" : " · name is a guess");
+    body.append(title, sub); b.append(img, body);
+    b.onclick = () => goPhotos({ stay: s.id, stayTitle: s.name });
+    title.onclick = async ev => { ev.stopPropagation(); const n = prompt("Name this place (e.g. Grandma's house, Scott AFB housing):", s.named ? s.name : ""); if (n && n.trim()) { await api("/api/stays/rename", { id: s.id, name: n }).catch(e => toast(e.message)); loadStays(); } };
+    const mk = (label, fn, cls) => { const x = document.createElement("button"); x.className = "btn" + (cls ? " " + cls : ""); x.textContent = label; x.onclick = ev => { ev.stopPropagation(); fn(); }; return x; };
+    const row = document.createElement("div"); row.className = "row"; row.style.cssText = "flex-wrap:wrap;gap:6px;padding:0 14px 12px";
+    const kind = document.createElement("select"); kind.title = "What kind of place";
+    for (const [k, v] of Object.entries(STAY_KINDS)) kind.append(new Option(v, k)); kind.value = s.kind;
+    kind.onclick = ev => ev.stopPropagation(); kind.onchange = async ev => { ev.stopPropagation(); await api("/api/stays/kind", { id: s.id, kind: kind.value }).catch(e => toast(e.message)); loadStays(); };
+    row.append(kind, mk("Show photos", () => goPhotos({ stay: s.id, stayTitle: s.name }), "primary"), mk("↗ Share", () => openShare({ stay: s.id }, s.name)),
+      mk("Not a place", async () => { if (confirm(`Forget "${s.name}"? The photos keep their GPS; this spot just stops being listed.`)) { await api("/api/stays/remove", { id: s.id }).catch(e => toast(e.message)); loadStays(); } }));
+    b.append(row); return b;
+  }));
+}
+$("#stays-refresh").onclick = async () => { try { const r = await api("/api/stays/refresh", {}); toast(r.added ? `${r.added} new place${r.added === 1 ? "" : "s"} found` : "No new places"); } catch (e) { toast(e.message); } loadStays(); };
+$("#loc-save-place").onclick = async () => {
+  if (!loc.target || loc.target.lat == null) return toast("Place the pin first.");
+  const n = prompt("Name for this place:", ""); if (!n || !n.trim()) return;
+  try { await api("/api/stays/create", { name: n, lat: loc.target.lat, lon: loc.target.lon }); toast(`Saved "${n.trim()}" as a place`); } catch (e) { toast(e.message); }
 };
 
 // ---- gifts: calendars, books and keepsakes picked with the app's suggestions

@@ -25,9 +25,11 @@ from .places import haversine_km
 
 NEARBY_MINUTES = 20
 NEARBY_MAX_KM = 5.0          # the two neighbours must agree this closely to interpolate between them
+SAMEDAY_HOURS = 6            # the looser rule: two same-day neighbours this close in time that agree
+INFERRED = ('nearby', 'sameday')
 
 MIGRATIONS = {
-    "location_source": "TEXT",                       # exif | icloud | video | nearby | none
+    "location_source": "TEXT",                       # exif | icloud | video | manual | nearby | sameday | none
     "favorite": "INTEGER NOT NULL DEFAULT 0",        # a heart in iCloud Photos (from the sidecar)
     "screenshot": "INTEGER NOT NULL DEFAULT 0",      # iCloud says this is a screenshot
     "title": "TEXT",                                 # caption you typed in Photos
@@ -99,22 +101,13 @@ def read_sources(conn: sqlite3.Connection, originals: Path, progress: Callable[[
     return counts
 
 
-def infer_nearby(conn: sqlite3.Connection) -> int:
-    """Give unlocated photos the location of a neighbour taken minutes apart. Returns how many got one."""
-    rows = conn.execute(
-        """SELECT id, taken_at, lat, lon, location_source FROM assets
-           WHERE missing = 0 AND kind != 'live_video' AND taken_at IS NOT NULL
-             AND (lat IS NOT NULL OR location_source IN ('none', 'nearby')) ORDER BY taken_at""").fetchall()
-    # Inferred positions are recomputed from scratch each time, from real ones only.
-    real = [(t, r) for r in rows if r["lat"] is not None and r["location_source"] != "nearby" and (t := _ts(r["taken_at"])) is not None]
-    # (a 'manual' location counts as real: it is never recomputed, and it anchors its neighbours)
-    todo = [(t, r) for r in rows if (r["lat"] is None or r["location_source"] == "nearby") and (t := _ts(r["taken_at"])) is not None]
-    if not real or not todo:
-        return 0
+def _pass(real: list, todo: list, window: float, source: str, both: bool) -> tuple[list, list]:
+    """Place each todo photo from its neighbours in `real` within `window` seconds.
+    both=True needs a neighbour on each side, on the same calendar day, agreeing within NEARBY_MAX_KM
+    (the looser same-day rule). Returns (updates, still_unlocated)."""
     import bisect
     times = [t for t, _ in real]
-    window = NEARBY_MINUTES * 60
-    n = 0
+    updates, left = [], []
     for t, r in todo:
         k = bisect.bisect_left(times, t)
         before = real[k - 1] if k > 0 else None
@@ -123,29 +116,59 @@ def infer_nearby(conn: sqlite3.Connection) -> int:
             before = None
         if after and after[0] - t > window:
             after = None
+        if both and (not before or not after or before[1]["taken_at"][:10] != r["taken_at"][:10] or after[1]["taken_at"][:10] != r["taken_at"][:10]):
+            left.append((t, r))
+            continue
         lat = lon = None
         if before and after:
-            b, a = before[1], after[1]
-            if haversine_km(b["lat"], b["lon"], a["lat"], a["lon"]) <= NEARBY_MAX_KM:
+            bb, aa = before[1], after[1]
+            if haversine_km(bb["lat"], bb["lon"], aa["lat"], aa["lon"]) <= NEARBY_MAX_KM:
                 w = (t - before[0]) / max(1.0, after[0] - before[0])
-                lat, lon = b["lat"] + (a["lat"] - b["lat"]) * w, b["lon"] + (a["lon"] - b["lon"]) * w
+                lat, lon = bb["lat"] + (aa["lat"] - bb["lat"]) * w, bb["lon"] + (aa["lon"] - bb["lon"]) * w
+            elif both:
+                left.append((t, r))
+                continue
             else:   # the two sides disagree: take the closer one in time
-                pick = b if t - before[0] <= after[0] - t else a
+                pick = bb if t - before[0] <= after[0] - t else aa
                 lat, lon = pick["lat"], pick["lon"]
         elif before or after:
             pick = (before or after)[1]
             lat, lon = pick["lat"], pick["lon"]
         if lat is None:
-            if r["location_source"] == "nearby":          # its neighbour went away
-                conn.execute("UPDATE assets SET lat = NULL, lon = NULL, place_km = NULL, city = NULL, region = NULL, "
-                             "country = NULL, country_code = NULL, location_source = 'none' WHERE id = ?", (r["id"],))
-            continue
-        if r["lat"] is not None and abs(r["lat"] - lat) < 1e-6 and abs(r["lon"] - lon) < 1e-6:
+            left.append((t, r))
+        else:
+            updates.append((r, round(lat, 6), round(lon, 6), source))
+    return updates, left
+
+
+def infer_nearby(conn: sqlite3.Connection) -> int:
+    """Give unlocated photos the location of a neighbour taken minutes apart ('nearby'), and failing that
+    of two same-day neighbours within SAMEDAY_HOURS that agree with each other ('sameday', less certain).
+    Returns how many got one."""
+    rows = conn.execute(
+        """SELECT id, taken_at, lat, lon, location_source FROM assets
+           WHERE missing = 0 AND kind != 'live_video' AND taken_at IS NOT NULL
+             AND (lat IS NOT NULL OR location_source IN ('none', 'nearby', 'sameday')) ORDER BY taken_at""").fetchall()
+    # Inferred positions are recomputed from scratch each time, from real ones only.
+    real = [(t, r) for r in rows if r["lat"] is not None and r["location_source"] not in INFERRED and (t := _ts(r["taken_at"])) is not None]
+    # (a 'manual' location counts as real: it is never recomputed, and it anchors its neighbours)
+    todo = [(t, r) for r in rows if (r["lat"] is None or r["location_source"] in INFERRED) and (t := _ts(r["taken_at"])) is not None]
+    if not real or not todo:
+        return 0
+    updates, left = _pass(real, todo, NEARBY_MINUTES * 60, "nearby", both=False)
+    more, left = _pass(real, left, SAMEDAY_HOURS * 3600, "sameday", both=True)
+    updates += more
+    n = 0
+    for r, lat, lon, source in updates:
+        if r["lat"] is not None and abs(r["lat"] - lat) < 1e-6 and abs(r["lon"] - lon) < 1e-6 and r["location_source"] == source:
             n += 1
             continue
-        conn.execute("UPDATE assets SET lat = ?, lon = ?, place_km = NULL, location_source = 'nearby' WHERE id = ?",
-                     (round(lat, 6), round(lon, 6), r["id"]))
+        conn.execute("UPDATE assets SET lat = ?, lon = ?, place_km = NULL, location_source = ? WHERE id = ?", (lat, lon, source, r["id"]))
         n += 1
+    for _, r in left:
+        if r["location_source"] in INFERRED:          # its neighbours went away
+            conn.execute("UPDATE assets SET lat = NULL, lon = NULL, place_km = NULL, city = NULL, region = NULL, "
+                         "country = NULL, country_code = NULL, location_source = 'none' WHERE id = ?", (r["id"],))
     conn.commit()
     return n
 
