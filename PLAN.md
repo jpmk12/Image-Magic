@@ -368,6 +368,13 @@ Service features (flying log, squadron yearbook) slot into S2 (log) and S9 (year
   pages for index/chapters/trips/events/albums (+ years with everything), stories and
   milestones inline, optional voice notes; `archive` job with progress; Home panel.
 - Phase 6 complete.
+- **Relationships + groups** (v0.66.0): `relations.py` (`persons.role`, `ROLES`, `BUILTIN` groups
+  with search phrases, `person_groups`/`person_group_members`, `groups`, `members`, `create/
+  update/delete_group`, `phrases`, `role_words`, `match_text`). Browse filters `people` (any),
+  `together` (all), `without`, `only`, `nobody`, `min_people` via `_ids`; `datewords` takes
+  group words, "just/only/alone", "without <name>", "nobody". `/api/people/groups`,
+  `/api/people/role`, `/api/people/group`. People tab: Relationship menu, Groups chips, Make a
+  group from a selection; Photos "People:" chip; gift pickers list groups. SCHEMA_VERSION 48.
 - **Stays + same-day gap filling** (v0.65.0): `stays.py` (`stays`, `stay_rejections`,
   `assets.stay_id`; `detect` on a 250 m grid with MIN_DAYS/MIN_VISITS/MANY_DAYS, names from
   chapter homes, `places._bases()` or the town; `assign`, `rename`, `set_kind`, `create`,

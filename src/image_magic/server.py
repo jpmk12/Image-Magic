@@ -257,7 +257,8 @@ def find_photos(conn, settings, q: dict) -> list[tuple[int, float]]:
     q = browse.expand(conn, q)
     text = (q.get("q") or text).strip()[:200]
     has_filters = any(q.get(k) for k in ("year", "country", "city", "trip", "kind", "person", "person2", "month", "day", "chapter", "event", "best",
-                                         "favorite", "flying", "contributor", "_album_items", "from", "to", "days", "birthday_md", "stay"))
+                                         "favorite", "flying", "contributor", "_album_items", "from", "to", "days", "birthday_md", "stay",
+                                         "people", "together", "without", "only", "nobody", "min_people"))
     allowed = None
     if has_filters:
         allowed = browse.ids(conn, q)
@@ -433,7 +434,7 @@ def make_handler(app: App):
                         q = browse.expand(conn, q)
                         from . import datewords
                         parsed = datewords.parse(conn, q["q"])
-                        understood = {k: v for k, v in parsed.items() if k in ("from", "to", "days", "birthday_md", "person", "person2") and not q.get(k)}
+                        understood = {k: v for k, v in parsed.items() if k in ("from", "to", "days", "birthday_md", "person", "person2", "people", "together", "without", "only", "nobody") and not q.get(k)}
                         q = {**q, **understood, "q": parsed["q"]}
                         if not parsed["q"].strip():       # all words were dates and names: a plain filter, no search model needed
                             res = browse.photos(conn, q, int(q.get("offset") or 0), min(int(q.get("limit") or 200), 500))
@@ -539,6 +540,9 @@ def make_handler(app: App):
                 if path == "/api/people":
                     from . import faces
                     return self._json(200, faces.people(conn, include_hidden=q.get("hidden") == "1"))
+                if path == "/api/people/groups":
+                    from . import relations
+                    return self._json(200, {"groups": relations.groups(conn), "roles": relations.ROLES})
                 if path == "/api/people/time":
                     from . import peopletime
                     return self._json(200, peopletime.overview(conn))
@@ -797,14 +801,29 @@ def make_handler(app: App):
                 elif action == "birthday":
                     from . import kids
                     kids.set_birthday(conn, int(data["id"]), str(data.get("birthday") or "") or None)
+                elif action == "role":
+                    from . import relations
+                    relations.set_role(conn, int(data["id"]), data.get("role"))
+                elif action == "group":
+                    from . import relations
+                    gid = data.get("group")
+                    if data.get("delete") and gid:
+                        relations.delete_group(conn, int(gid))
+                    elif gid:
+                        relations.update_group(conn, int(gid), data.get("name"), [int(i) for i in data["ids"]] if data.get("ids") is not None else None)
+                    else:
+                        gid = relations.create_group(conn, str(data.get("name") or ""), [int(i) for i in data.get("ids") or []])
+                    return self._json(200, {"ok": True, "group": gid})
                 elif action == "regroup":
                     faces.group_faces(conn)
-                if action in ("rename", "merge", "regroup", "birthday", "move-face", "hide"):
+                if action in ("rename", "merge", "regroup", "birthday", "move-face", "hide", "role"):
                     from . import chapters
                     chapters.rebuild_milestones(conn)
                 else:
                     return self._json(404, {"error": "not found"})
                 return self._json(200, {"ok": True})
+            except ValueError as e:
+                return self._json(400, {"error": str(e)})
             finally:
                 conn.close()
 
@@ -999,7 +1018,8 @@ def make_handler(app: App):
                     settings, conn = app.db()
                     try:
                         filters = {k: v for k, v in dict(data.get("filters") or {}).items() if k in
-                                   ("trip", "chapter", "person", "year", "month", "day", "country", "city", "q", "event", "best", "flying", "album", "favorite", "loose", "stay")}
+                                   ("trip", "chapter", "person", "year", "month", "day", "country", "city", "q", "event", "best", "flying", "album", "favorite", "loose", "stay",
+                                    "people", "together", "without", "only", "nobody", "min_people")}
                         if path.endswith("check"):
                             return self._json(200, share.check(conn, filters))
                         folder = share.export(conn, settings.originals, settings.library, filters,

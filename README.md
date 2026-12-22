@@ -387,6 +387,14 @@ program only. Your photos and settings are kept.
   for good; **Look again** searches for new ones. You can also name a spot yourself from the
   location picker's map pin (★ Save the pin as a named place). Photos keep their own GPS; the
   place is a label on top.
+- **Relationships and groups:** on a person's card, **Relationship** says who they are to you
+  (child, parent, spouse, sibling, grandparent, friend, crew…). Roles make groups by themselves:
+  *The kids*, *My parents*, *The family*, *The two of us*, *The crew*, listed as chips at the top
+  of the People tab with photo counts. Tick people and **Make a group** for your own ("the
+  Hendersons", "the crew"). Groups work wherever a person does: the search box understands "the
+  kids at the beach", "the kids together" (all of them in one photo), "just Emma" (nobody else in
+  the frame), "Emma without Jack", "my wife", "nobody" (no known person in it), "the Hendersons";
+  the gift builder's people picker offers the groups; stories and Ask know who everyone is.
 - **Filling location gaps:** a photo without GPS taken minutes from a located one already
   borrowed its spot ("from photos taken minutes apart"). Now one with located photos a few hours
   before and after on the same day, within six hours each way and agreeing with each other, gets

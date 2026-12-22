@@ -11,7 +11,7 @@ import sqlite3
 from collections import Counter
 from datetime import datetime, timezone
 
-from . import browse, describe, faces
+from . import browse, describe, faces, relations
 
 STORY_MODEL = "claude-opus-5-5"
 ASK_MODEL = "claude-opus-5-5"
@@ -92,8 +92,9 @@ def library_summary(conn: sqlite3.Connection) -> dict:
                        "GROUP BY country ORDER BY photos DESC LIMIT 30"),
         "chapters": q("SELECT id, title, start_at, end_at, photo_count FROM chapters ORDER BY start_at"),
         "trips": q("SELECT id, title, subtitle, start_at, end_at, photo_count FROM trips ORDER BY start_at"),
-        "people": [{"id": p["id"], "name": p["name"], "photos": p["photo_count"]}
+        "people": [{"id": p["id"], "name": p["name"], "photos": p["photo_count"], **({"who": relations.ROLES[p["role"]]} if p.get("role") in relations.ROLES else {})}
                    for p in faces.people(conn) if p["name"]],
+        "groups": [{"name": g["name"], "people": g["names"]} for g in relations.groups(conn, with_counts=False)],
         "milestones": q("SELECT date, title FROM milestones WHERE state != 'dismissed' ORDER BY date"),
         "recent_events": q("SELECT id, title, substr(start_at, 1, 10) AS day, photo_count FROM events ORDER BY start_at DESC LIMIT 60"),
         "described_photos": conn.execute("SELECT COUNT(*) FROM descriptions WHERE status = 'ok'").fetchone()[0],

@@ -86,6 +86,10 @@ def parse(conn: sqlite3.Connection, text: str, today: date | None = None) -> dic
     except sqlite3.OperationalError:
         people = {}
     found = []
+    without = []
+    for name in sorted(people, key=len, reverse=True):
+        if name and take(rf"\b(?:without|not with|except|but not|minus)\s+{re.escape(name)}\b"):
+            without.append(people[name])
     for name in sorted(people, key=len, reverse=True):
         if name and take(rf"\b{re.escape(name)}\b"):
             found.append(people[name])
@@ -95,6 +99,18 @@ def parse(conn: sqlite3.Connection, text: str, today: date | None = None) -> dic
         if len(found) > 1:
             out["person2"] = found[1]["id"]
             label.append("and " + found[1]["name"])
+    if without:
+        out["without"] = ",".join(str(p["id"]) for p in without)
+        label.append("without " + " or ".join(p["name"] for p in without))
+    from . import relations
+    t, rel, rel_labels = relations.match_text(conn, t)
+    out.update(rel)
+    label.extend(rel_labels)
+    if (found or rel.get("people") or rel.get("together")) and take(r"\b(?:just|only|alone|by (?:him|her|them)self|by themselves|on (?:his|her|their) own|and nobody else|and no one else)\b"):
+        out["only"] = 1
+        label.append("nobody else")
+    if len(found) > 1 and not rel.get("together") and take(r"\btogether\b"):
+        pass                                             # "emma and jack together": person + person2 already means both in the photo
     # "<name>'s 3rd birthday" / "first birthday"
     m = take(r"\b(?:'s\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+birthday\b") or take(r"\b(?:'s\s+)?(" + "|".join(ORDINAL) + r")\s+birthday\b")
     if m and found and found[0]["birthday"]:

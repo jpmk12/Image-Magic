@@ -833,6 +833,11 @@
         <button class="btn" id="people-update">Find new faces</button>
       </div>
     </div>
+    <div class="row" id="people-groups-row" style="margin-bottom:12px;flex-wrap:wrap;gap:6px">
+      <span class="small muted" style="margin-right:4px">Groups:</span><span id="people-groups" class="row" style="flex-wrap:wrap;gap:6px"></span>
+      <button class="btn small" id="people-group-new" title="Tick people, then name the group">+ New group</button>
+      <span class="small muted" id="people-groups-hint">Set a relationship on each card (Child, Parent…) and “the kids” or “my parents” become a group you can search, gift and tell stories with.</span>
+    </div>
     <div class="people" id="people"></div>
     <div id="people-bar" class="row hidden">
       <b id="psel-count">0 selected</b>
@@ -842,6 +847,7 @@
       <button class="btn" id="psel-all">Select all shown</button>
       <button class="btn" id="psel-none">Clear</button>
       <button class="btn primary" id="psel-hide">Hide selected</button>
+      <button class="btn" id="psel-group" title="Make a group of the ticked people (the Hendersons, the crew…)">Make a group</button>
       <button class="btn" id="psel-unhide" style="display:none">Unhide selected</button>
       <button class="btn" id="psel-done">Done</button>
     </div>
@@ -1907,8 +1913,38 @@ async function loadPeopleTime() {
     row.append(a); tg.append(row);
   }
 }
+let ROLES = {};
+async function loadGroups() {
+  const r = await api("/api/people/groups").catch(() => ({ groups: [], roles: {} }));
+  ROLES = r.roles || ROLES;
+  $("#people-groups-hint").style.display = r.groups.length ? "none" : "";
+  $("#people-groups").replaceChildren(...r.groups.map(g => {
+    const c = document.createElement("span"); c.className = "chip"; c.title = g.names.join(", ") + (g.custom ? "" : " (from relationships)");
+    const a = document.createElement("a"); a.textContent = `${g.name} · ${fmt(g.count)}`; a.onclick = () => goPhotos({ people: g.ids.join(","), peopleTitle: g.name });
+    c.append(a);
+    if (g.custom) {
+      const e = document.createElement("button"); e.textContent = "✎"; e.title = "Rename, or tick people and choose Make a group to change who is in it";
+      e.onclick = async () => { const n = prompt("Group name:", g.name); if (n && n.trim() && n.trim() !== g.name) { await api("/api/people/group", { group: g.id, name: n }).catch(e => toast(e.message)); loadGroups(); } };
+      const x = document.createElement("button"); x.textContent = "✕"; x.title = "Delete this group (the people stay)";
+      x.onclick = async () => { if (confirm(`Delete the group "${g.name}"?`)) { await api("/api/people/group", { group: g.id, delete: true }).catch(e => toast(e.message)); loadGroups(); } };
+      c.append(e, x);
+    }
+    return c;
+  }));
+}
+async function makeGroupFromSelection() {
+  if (!psel.ids.size) return toast("Tick the people first, then Make a group.");
+  const r = await api("/api/people/groups").catch(() => ({ groups: [] }));
+  const custom = r.groups.filter(g => g.custom);
+  const go = async (gid, name) => { await api("/api/people/group", { group: gid || undefined, name, ids: [...psel.ids] }).catch(e => toast(e.message)); setPeopleSelect(false); loadGroups(); toast(gid ? `${name} updated` : `Group ${name} made`); };
+  const items = [{ label: "New group…", run: () => { const n = prompt("Name for the group (the Hendersons, the crew…):", ""); if (n && n.trim()) go(null, n.trim()); } }];
+  for (const g of custom) items.push({ label: `Replace the people in ${g.name}`, run: () => go(g.id, g.name) });
+  showMenu($("#psel-group"), items);
+}
+$("#psel-group").onclick = makeGroupFromSelection;
+$("#people-group-new").onclick = () => { if (!psel.on) setPeopleSelect(true); toast("Tick the people, then click Make a group in the bar below."); };
 async function loadPeople() {
-  loadPeopleTime();
+  loadPeopleTime(); loadGroups();
   const hidden = $("#people-hidden").checked ? "?hidden=1" : "";
   const list = await api("/api/people" + hidden).catch(e => { toast(e.message); return []; });
   peopleCache = list;
@@ -1936,6 +1972,10 @@ async function loadPeople() {
       await api("/api/people/birthday", { id: p.id, birthday: v.trim() }).catch(e => toast(e.message)); loadPeople();
     };
     acts.append(grow, bday);
+    const rel = document.createElement("button"); rel.textContent = p.role && ROLES[p.role] ? "👪 " + ROLES[p.role] : "Relationship"; rel.title = "Who this person is to you";
+    rel.onclick = ev => showMenu(ev.currentTarget, [...Object.entries(ROLES).map(([k, v]) => ({ label: v, run: async () => { await api("/api/people/role", { id: p.id, role: k }).catch(e => toast(e.message)); loadPeople(); } })),
+      { label: "No relationship set", run: async () => { await api("/api/people/role", { id: p.id, role: "" }).catch(e => toast(e.message)); loadPeople(); } }]);
+    acts.append(rel);
     const same = document.createElement("button"); same.textContent = "Same as…"; same.title = "This is the same person as another group";
     same.onclick = () => mergePerson(p);
     const hide = document.createElement("button"); hide.textContent = p.hidden ? "Unhide" : "Hide";
@@ -2223,7 +2263,7 @@ function setFilters(f) {
   $("#f-q").value = f.q || ""; $("#f-q-clear").classList.toggle("hidden", !f.q);
   fillCities();
   const chip = $("#f-trip");
-  const label = f.stay ? "Place: " + (f.stayTitle || "") : f.trip ? "Trip: " + (f.tripTitle || "") : f.person ? "Person: " + (f.personName || "")
+  const label = f.stay ? "Place: " + (f.stayTitle || "") : f.people || f.together ? "People: " + (f.peopleTitle || "") : f.trip ? "Trip: " + (f.tripTitle || "") : f.person ? "Person: " + (f.personName || "")
     : f.chapter ? "Chapter: " + (f.chapterTitle || "") : f.event ? "Event: " + (f.eventTitle || "") : f.burst ? (f.burstTitle || "Burst") : f.flying ? (f.eventTitle || f.monthTitle || "Aircraft") : f.contributor ? (f.eventTitle || "Added by " + f.contributor) : f.album ? "Album: " + (f.albumTitle || "") : f.ids ? (f.eventTitle || "Suggested photos")
     : (f.month || f.day) ? (f.monthTitle || f.month || f.day) : "";
   chip.classList.toggle("hidden", !label);
@@ -2359,7 +2399,7 @@ async function loadMorePhotos() {
   grid.loading = true;
   const mine = grid;
   const q = new URLSearchParams({ offset: grid.offset, limit: PAGE });
-  for (const k of ["q", "year", "country", "city", "trip", "kind", "person", "month", "day", "chapter", "event", "best", "burst", "flying", "contributor", "favorite", "loose", "album", "person2", "ids", "stay"]) if (grid.filters[k]) q.set(k, grid.filters[k]);
+  for (const k of ["q", "year", "country", "city", "trip", "kind", "person", "month", "day", "chapter", "event", "best", "burst", "flying", "contributor", "favorite", "loose", "album", "person2", "ids", "stay", "people", "together", "without", "only", "nobody", "min_people"]) if (grid.filters[k]) q.set(k, grid.filters[k]);
   try {
     const res = await api("/api/photos?" + q);
     if (mine !== grid) return;  // filters changed meanwhile
@@ -2879,7 +2919,10 @@ const gd = { id: null, data: null, slot: 0, sugg: {}, limit: {}, pending: null, 
 async function giftLists() {
   if (!gd.people) gd.people = (await api("/api/people").catch(() => [])).filter(p => p.name);
   if (!gd.years) { const f = await api("/api/facets").catch(() => null); gd.years = f ? f.years.map(y => y.year) : []; }
-  for (const id of ["#gnew-person", "#gift-person"]) { const el = $(id); el.replaceChildren(new Option("Anyone", "")); for (const p of gd.people) el.append(new Option(p.name, p.id)); el.value = ""; }
+  if (!gd.groups) gd.groups = ((await api("/api/people/groups").catch(() => ({ groups: [] }))).groups || []).filter(g => g.ids.length);
+  for (const id of ["#gnew-person", "#gift-person"]) { const el = $(id); el.replaceChildren(new Option("Anyone", ""));
+    if (gd.groups.length) { const og = document.createElement("optgroup"); og.label = "Groups"; for (const g of gd.groups) og.append(new Option(`${g.name} (${g.ids.length})`, "grp:" + g.key)); el.append(og); }
+    const op = document.createElement("optgroup"); op.label = gd.groups.length ? "People" : "People"; for (const p of gd.people) op.append(new Option(p.name, p.id)); el.append(op); el.value = ""; }
   renderPeopleChips("#gnew-people", gd.newPeople || [], ids => { gd.newPeople = ids; renderPeopleChips("#gnew-people", ids, null); });
   const src = $("#gift-source"); const keep = src.value; src.replaceChildren(new Option("The last 12 months", "last12"), new Option("Any year (through the years)", "any"));
   for (const y of gd.years) src.append(new Option(`${y}`, `year:${y}`)); src.value = keep;
@@ -3038,9 +3081,10 @@ $("#gift-copy").onclick = () => giftCopy(gd.data);
 $("#gift-spread").onchange = () => giftSetOptions({ spread: $("#gift-spread").checked });
 async function giftSetOptions(opts) { await api("/api/gifts/update", { id: gd.id, options: opts }).catch(e => toast(e.message)); giftRefresh(); }
 $("#gift-source").onchange = () => giftSetOptions({ source: $("#gift-source").value });
-$("#gift-person").onchange = () => { const v = +$("#gift-person").value; const cur = (gd.data && gd.data.options.people) || []; if (v && !cur.includes(v)) giftSetOptions({ people: [...cur, v] }); else $("#gift-person").value = ""; };
+function giftPick(sel) { const v = $(sel).value; $(sel).value = ""; if (!v) return []; if (v.startsWith("grp:")) { const g = (gd.groups || []).find(x => x.key === v.slice(4)); return g ? g.ids : []; } return [+v]; }
+$("#gift-person").onchange = () => { const cur = (gd.data && gd.data.options.people) || []; const add = giftPick("#gift-person").filter(i => !cur.includes(i)); if (add.length) giftSetOptions({ people: [...cur, ...add] }); };
 $("#gift-together").onchange = () => giftSetOptions({ together: $("#gift-together").checked });
-$("#gnew-person").onchange = () => { const v = +$("#gnew-person").value; if (v && !(gd.newPeople || []).includes(v)) { gd.newPeople = [...(gd.newPeople || []), v]; } renderPeopleChips("#gnew-people", gd.newPeople || [], ids => { gd.newPeople = ids; renderPeopleChips("#gnew-people", ids, null); }); $("#gnew-person").value = ""; };
+$("#gnew-person").onchange = () => { const add = giftPick("#gnew-person").filter(i => !(gd.newPeople || []).includes(i)); if (add.length) { gd.newPeople = [...(gd.newPeople || []), ...add]; } renderPeopleChips("#gnew-people", gd.newPeople || [], ids => { gd.newPeople = ids; renderPeopleChips("#gnew-people", ids, null); }); $("#gnew-person").value = ""; };
 $("#gift-per").onchange = () => giftSetOptions({ per_slot: +$("#gift-per").value });
 $("#gift-land").onchange = () => giftSetOptions({ landscape: $("#gift-land").checked });
 $("#gift-auto").onclick = async () => { $("#gift-note").textContent = "Picking…"; try { const r = await api("/api/gifts/auto", { id: gd.id }); $("#gift-note").textContent = r.filled ? `${r.filled} pages filled.` : "Every page already has a photo."; } catch (e) { $("#gift-note").textContent = e.message; } giftRefresh(); };

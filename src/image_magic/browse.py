@@ -25,6 +25,14 @@ def expand(conn: sqlite3.Connection, params: dict) -> dict:
     return {**base, **rest}
 
 
+def _ids(v) -> list[int]:
+    if not v:
+        return []
+    if isinstance(v, (list, tuple)):
+        return [int(x) for x in v]
+    return [int(x) for x in str(v).split(",") if x.strip().lstrip("-").isdigit()][:50]
+
+
 def _filters(params: dict, alias: str = "") -> tuple[str, list]:
     """WHERE clause + args for the gallery filters. `alias` ("a.") qualifies the asset columns."""
     a = alias
@@ -83,6 +91,31 @@ def _filters(params: dict, alias: str = "") -> tuple[str, list]:
     if params.get("person2"):          # both people in the same photo
         where.append(f"{a}id IN (SELECT asset_id FROM faces WHERE person_id = ?)")
         args.append(int(params["person2"]))
+    if params.get("people"):           # any of these people
+        ids = _ids(params["people"])
+        where.append(f"{a}id IN (SELECT asset_id FROM faces WHERE person_id IN ({','.join('?' * len(ids)) or 'NULL'}))")
+        args += ids
+    if params.get("together"):         # all of these people in the same photo
+        for pid in _ids(params["together"]):
+            where.append(f"{a}id IN (SELECT asset_id FROM faces WHERE person_id = ?)")
+            args.append(pid)
+    if params.get("without"):          # none of these people
+        ids = _ids(params["without"])
+        where.append(f"{a}id NOT IN (SELECT asset_id FROM faces WHERE person_id IN ({','.join('?' * len(ids)) or 'NULL'}))")
+        args += ids
+    me = f"{a}id" if a else "assets.id"       # the subqueries below join faces, which has its own id
+    if params.get("only"):             # nobody else: every known face in the photo is one of the people asked for
+        chosen = sorted({*_ids(params.get("people")), *_ids(params.get("together")),
+                         *([int(params["person"])] if params.get("person") else []), *([int(params["person2"])] if params.get("person2") else [])})
+        if chosen:
+            where.append(f"""NOT EXISTS (SELECT 1 FROM faces f JOIN persons p ON p.id = f.person_id
+                                         WHERE f.asset_id = {me} AND p.hidden = 0 AND f.person_id NOT IN ({','.join('?' * len(chosen))}))""")
+            args += chosen
+    if params.get("nobody"):           # no known person in it
+        where.append(f"NOT EXISTS (SELECT 1 FROM faces f JOIN persons p ON p.id = f.person_id WHERE f.asset_id = {me} AND p.hidden = 0)")
+    if params.get("min_people"):
+        where.append(f"(SELECT COUNT(DISTINCT f.person_id) FROM faces f JOIN persons p ON p.id = f.person_id WHERE f.asset_id = {me} AND p.hidden = 0) >= ?")
+        args.append(int(params["min_people"]))
     if params.get("burst"):
         where.append(f"{a}burst_id = ?")
         args.append(int(params["burst"]))

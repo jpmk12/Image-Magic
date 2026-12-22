@@ -104,7 +104,7 @@ class LibraryUnavailable(RuntimeError):
     """The photo folder is missing or looks unplugged; nothing was changed."""
 
 
-SCHEMA_VERSION = 47          # bump when SCHEMA, any module SCHEMA, MIGRATIONS or the indexes change
+SCHEMA_VERSION = 48          # bump when SCHEMA, any module SCHEMA, MIGRATIONS or the indexes change
 _verified: set[str] = set()  # db files whose schema this process has already brought up to date
 
 
@@ -130,15 +130,16 @@ def connect(db_file: Path) -> sqlite3.Connection:
     # Two connections can open a fresh library at the same moment (the page's status
     # poll and a job); take the write lock for the migrations and tolerate a column
     # the other connection added first. An up-to-date library skips this entirely.
-    wanted = {"assets": MIGRATIONS, "trips": TRIP_MIGRATIONS, "persons": {"birthday": "TEXT"}}
+    wanted = {"assets": MIGRATIONS, "trips": TRIP_MIGRATIONS, "persons": {"birthday": "TEXT", "role": "TEXT"}}
     if any(_missing(conn, t, cols) for t, cols in wanted.items()):
         conn.execute("BEGIN IMMEDIATE")
         for t, cols in wanted.items():
             _add_columns(conn, t, cols)
         conn.commit()
     run_script(conn, events.SCHEMA)      # indexes a migrated column, so after the migrations
-    from . import stays
+    from . import relations, stays
     run_script(conn, stays.SCHEMA)
+    run_script(conn, relations.SCHEMA)
     conn.execute("CREATE INDEX IF NOT EXISTS idx_assets_country ON assets(country_code)")
     # The gallery filters compare substr(taken_at, ...) all the time; expression indexes make those cheap at 16k+.
     conn.execute("CREATE INDEX IF NOT EXISTS idx_assets_year ON assets(substr(taken_at, 1, 4))")

@@ -571,7 +571,7 @@ def refresh_covers(conn: sqlite3.Connection) -> None:
 def people(conn: sqlite3.Connection, include_hidden: bool = False) -> list[dict]:
     ensure_schema(conn)
     rows = conn.execute(
-        f"""SELECT p.id, p.name, p.hidden, p.cover_face, p.birthday,
+        f"""SELECT p.id, p.name, p.hidden, p.cover_face, p.birthday, p.role,
                    (SELECT COUNT(DISTINCT f.asset_id) FROM faces f JOIN assets a ON a.id = f.asset_id
                      WHERE f.person_id = p.id AND a.missing = 0) AS photo_count
             FROM persons p {'' if include_hidden else 'WHERE p.hidden = 0'}
