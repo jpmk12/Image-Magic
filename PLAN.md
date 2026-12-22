@@ -368,6 +368,13 @@ Service features (flying log, squadron yearbook) slot into S2 (log) and S9 (year
   pages for index/chapters/trips/events/albums (+ years with everything), stories and
   milestones inline, optional voice notes; `archive` job with progress; Home panel.
 - Phase 6 complete.
+- **Unified search** (v0.67.0): `query.py` (`parse` → filters + leftover `q` + `chips`
+  [{label, keys}]; `_place_names` for cities, countries, stays (owner word), trips, albums;
+  `MEDIA_WORDS`, `COUNT_WORDS`; `apply` used by `/api/photos`; `facets` over a temp id table).
+  Browse `orient`, `screenshot`, `camera`; `search.search_like` (mean vector) behind the `like`
+  param in `find_photos`; `/api/photos/facets`. Page: `#q-chips` with per-chip ✕ (keeps the rest
+  via `parsed`/`rest`), `#explore` strip (`loadExplore`), `#sel-like`, `FILTER_KEYS`. datewords
+  keeps hyphenated words.
 - **Relationships + groups** (v0.66.0): `relations.py` (`persons.role`, `ROLES`, `BUILTIN` groups
   with search phrases, `person_groups`/`person_group_members`, `groups`, `members`, `create/
   update/delete_group`, `phrases`, `role_words`, `match_text`). Browse filters `people` (any),

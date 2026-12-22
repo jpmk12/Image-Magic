@@ -258,10 +258,21 @@ def find_photos(conn, settings, q: dict) -> list[tuple[int, float]]:
     text = (q.get("q") or text).strip()[:200]
     has_filters = any(q.get(k) for k in ("year", "country", "city", "trip", "kind", "person", "person2", "month", "day", "chapter", "event", "best",
                                          "favorite", "flying", "contributor", "_album_items", "from", "to", "days", "birthday_md", "stay",
-                                         "people", "together", "without", "only", "nobody", "min_people"))
+                                         "people", "together", "without", "only", "nobody", "min_people", "orient", "screenshot", "camera", "nolocation"))
     allowed = None
     if has_filters:
         allowed = browse.ids(conn, q)
+    if q.get("like"):                   # search by example: photos that look like these
+        if not search.model_ready():
+            raise ValueError("Finding look-alikes needs smart search. Turn it on from the Home tab.")
+        examples = [int(x) for x in str(q["like"]).split(",") if x.strip().isdigit()][:50]
+        hits = search.search_like(conn, str(settings.db), examples, allowed)
+        if text:
+            keep = {i for i, _ in hits}
+            hits = [(i, s) for i, s in hits if i in keep and i in {j for j, _ in find_photos(conn, settings, {**q, "like": ""})}]
+        return hits
+    if not text:
+        return [(i, 1.0) for i in sorted(allowed or browse.ids(conn, q), reverse=True)]
     hits = [(i, 1.0) for i in describe.text_search(conn, text, allowed)]
     seen = {i for i, _ in hits}
     if search.model_ready():
@@ -429,19 +440,24 @@ def make_handler(app: App):
         def _browse(self, path: str, q: dict):
             settings, conn = app.db()
             try:
-                if path == "/api/photos":
-                    if q.get("q", "").strip() or (q.get("album") and browse.expand(conn, q).get("q")):
-                        q = browse.expand(conn, q)
-                        from . import datewords
-                        parsed = datewords.parse(conn, q["q"])
-                        understood = {k: v for k, v in parsed.items() if k in ("from", "to", "days", "birthday_md", "person", "person2", "people", "together", "without", "only", "nobody") and not q.get(k)}
-                        q = {**q, **understood, "q": parsed["q"]}
-                        if not parsed["q"].strip():       # all words were dates and names: a plain filter, no search model needed
-                            res = browse.photos(conn, q, int(q.get("offset") or 0), min(int(q.get("limit") or 200), 500))
-                            return self._json(200, {**res, "search": "", "understood": parsed["label"]})
+                if path in ("/api/photos", "/api/photos/facets"):
+                    from . import query
+                    facets_only = path.endswith("/facets")
+                    q, parsed = query.apply(conn, q)
+                    if parsed is not None and not parsed["q"].strip() and not q.get("like"):      # all words were understood: a plain filter, no search model needed
+                        if facets_only:
+                            return self._json(200, query.facets(conn, None, q))
+                        res = browse.photos(conn, q, int(q.get("offset") or 0), min(int(q.get("limit") or 200), 500))
+                        return self._json(200, {**res, "search": "", "understood": parsed["label"], "chips": parsed["chips"], "parsed": parsed["filters"], "rest": ""})
+                    if parsed is not None or q.get("like"):
+                        if facets_only:
+                            return self._json(200, query.facets(conn, [i for i, _ in find_photos(conn, settings, q)], q))
                         r = self._search(conn, settings, q)
-                        r["understood"] = parsed["label"]
+                        if parsed is not None:
+                            r.update({"understood": parsed["label"], "chips": parsed["chips"], "parsed": parsed["filters"], "rest": parsed["q"]})
                         return self._json(200, r)
+                    if facets_only:
+                        return self._json(200, query.facets(conn, None, q))
                     return self._json(200, browse.photos(
                         conn, q, int(q.get("offset") or 0), min(int(q.get("limit") or 200), 500)))
                 if path == "/api/replay":
@@ -1019,7 +1035,7 @@ def make_handler(app: App):
                     try:
                         filters = {k: v for k, v in dict(data.get("filters") or {}).items() if k in
                                    ("trip", "chapter", "person", "year", "month", "day", "country", "city", "q", "event", "best", "flying", "album", "favorite", "loose", "stay",
-                                    "people", "together", "without", "only", "nobody", "min_people")}
+                                    "people", "together", "without", "only", "nobody", "min_people", "orient", "screenshot", "camera", "nolocation", "like")}
                         if path.endswith("check"):
                             return self._json(200, share.check(conn, filters))
                         folder = share.export(conn, settings.originals, settings.library, filters,

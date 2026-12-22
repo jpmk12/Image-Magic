@@ -290,6 +290,35 @@ def query_vector(model, text: str) -> np.ndarray:
     return _normalize(vecs.mean(axis=0, keepdims=True))[0]
 
 
+def search_like(conn: sqlite3.Connection, db_key: str, example_ids: list[int],
+                allowed_ids: set[int] | None = None, limit: int = 500, min_score: float = 0.6) -> list[tuple[int, float]]:
+    """Photos that look like the examples (the mean of their vectors), best first; the examples themselves first."""
+    ids, mat = _Index.load(conn, db_key)
+    if not len(ids) or not example_ids:
+        return []
+    want = {int(i) for i in example_ids}
+    rows = np.isin(ids, list(want))
+    if not rows.any():
+        return []
+    q = mat[rows].mean(axis=0).astype(np.float32)
+    q /= max(1e-6, float(np.linalg.norm(q)))
+    scores = mat @ q
+    order = np.argsort(-scores)
+    out = [(int(i), 1.0) for i in example_ids if int(i) in set(ids.tolist()) and (allowed_ids is None or int(i) in allowed_ids)]
+    seen = {i for i, _ in out}
+    for i in order:
+        s = float(scores[i])
+        if s < min_score:
+            break
+        aid = int(ids[i])
+        if aid in seen or (allowed_ids is not None and aid not in allowed_ids):
+            continue
+        out.append((aid, round(s, 4)))
+        if len(out) >= limit:
+            break
+    return out
+
+
 def search(conn: sqlite3.Connection, db_key: str, model, text: str,
            allowed_ids: set[int] | None = None, limit: int = 500) -> list[tuple[int, float]]:
     ids, mat = _Index.load(conn, db_key)

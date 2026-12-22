@@ -129,6 +129,14 @@ def _filters(params: dict, alias: str = "") -> tuple[str, list]:
         args += chosen
     if params.get("nolocation"):
         where.append(f"{a}lat IS NULL")
+    if params.get("orient") in ("portrait", "landscape"):
+        where.append(f"{a}width IS NOT NULL AND {a}height IS NOT NULL AND {a}height {'>' if params['orient'] == 'portrait' else '<'} {a}width")
+    if params.get("screenshot"):
+        where.append(f"{a}screenshot = 1")
+    if params.get("camera"):
+        where.append(f"(LOWER(COALESCE({a}camera_make, '')) LIKE ? OR LOWER(COALESCE({a}camera_model, '')) LIKE ?)")
+        cam = "%" + str(params["camera"]).lower().replace("fujifilm", "fuji") + "%"
+        args += [cam, cam]
     if params.get("notrip"):
         where.append(f"{a}trip_id IS NULL")
     if params.get("noalbum"):

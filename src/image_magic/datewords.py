@@ -68,7 +68,8 @@ def _season(name: str, year: int) -> tuple[date, date]:
 def parse(conn: sqlite3.Connection, text: str, today: date | None = None) -> dict:
     """-> {"from", "to", "person", "person2", "q", "label"}; keys only when found."""
     today = today or date.today()
-    t = " " + re.sub(r"[^\w' ]+", " ", text.lower()).strip() + " "
+    t = " " + re.sub(r"[^\w'\- ]+", " ", text.lower()).strip() + " "     # keep hyphens: "c-17", "kc-135"
+    t = re.sub(r"(?<!\w)-|-(?!\w)", " ", t)                                 # but not stray dashes
     t = t.replace("'s ", " 's ")
     out: dict = {}
     label: list[str] = []

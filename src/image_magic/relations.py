@@ -209,7 +209,7 @@ def match_text(conn: sqlite3.Connection, t: str) -> tuple[str, dict, list[str]]:
                 labels.append(title)
             break
     for word, ids in role_words(conn).items():
-        if take(rf"\b{re.escape(word)}\b"):
+        if take(rf"(?<!\bat )(?<!\bin )(?<!\bnear )\b{re.escape(word)}\b(?! 's)"):    # "at grandma's" is a place, not a person
             filters["people"] = ",".join(str(i) for i in ids)
             labels.append(word)
             break

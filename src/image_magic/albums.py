@@ -13,7 +13,7 @@ import sqlite3
 from datetime import datetime, timezone
 
 FILTER_KEYS = ("q", "year", "month", "day", "country", "city", "trip", "event", "person", "chapter", "kind", "loose",
-               "best", "favorite", "flying", "contributor", "stay", "people", "together", "without", "only", "nobody", "min_people")
+               "best", "favorite", "flying", "contributor", "stay", "people", "together", "without", "only", "nobody", "min_people", "orient", "screenshot", "camera", "nolocation", "like")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS albums (

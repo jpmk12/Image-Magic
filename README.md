@@ -387,6 +387,18 @@ program only. Your photos and settings are kept.
   for good; **Look again** searches for new ones. You can also name a spot yourself from the
   location picker's map pin (★ Save the pin as a named place). Photos keep their own GPS; the
   place is a label on top.
+- **One search box that understands intent:** type it the way you would say it and the
+  Photos tab shows what it understood as chips: people and groups ("the kids", "just Emma",
+  "Emma without Jack", "my parents"), named places and towns ("at grandma's", "in Petra",
+  "Jordan"), trips and albums by title, time words ("last summer", "christmas 2019", "Emma's 5th
+  birthday", "the week we moved"), media facts ("videos", "portrait", "screenshots",
+  "favourites", "best", "on my iPhone", "no location"), and how many people ("group photos",
+  "three or more people", "nobody"). Whatever is left ("snow", "cake", "cockpit") goes to the
+  picture search. Each chip has a ✕ that drops just that piece and keeps the rest as filters.
+  Under the box, an explore strip counts the current results by year, person, place, town,
+  trip and kind; click one to drill in like a shop filter. Tick photos and **✨ More like
+  these** finds look-alikes with the smart-search index (also "More like this" on any photo).
+  Hyphenated words such as "C-17" now reach the picture search intact.
 - **Relationships and groups:** on a person's card, **Relationship** says who they are to you
   (child, parent, spouse, sibling, grandparent, friend, crew…). Roles make groups by themselves:
   *The kids*, *My parents*, *The family*, *The two of us*, *The crew*, listed as chips at the top

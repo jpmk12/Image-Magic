@@ -647,10 +647,12 @@
   <section id="tab-photos" class="hidden">
     <div id="photo-tools">
     <form class="filters" id="search-form" style="margin-bottom:10px">
-      <input type="text" id="f-q" placeholder='Search: "C-17", "kids at the beach", "christmas 2019", "last summer", "Emma&#39;s 3rd birthday"' style="max-width:520px" autocomplete="off">
+      <input type="text" id="f-q" placeholder='Search: "the kids at grandma&#39;s last summer", "just Emma, portrait", "videos from Petra", "christmas 2019 nobody", "C-17"' style="max-width:560px" autocomplete="off">
       <button class="btn primary" type="submit">Search</button>
       <button class="btn hidden" type="button" id="f-q-clear">Clear</button>
+      <span id="q-chips" class="row" style="flex-wrap:wrap;gap:6px"></span>
     </form>
+    <div id="explore" class="row hidden" style="flex-wrap:wrap;gap:6px;margin:-4px 0 8px;align-items:center"></div>
     <div class="filters">
       <select id="f-year"><option value="">All years</option></select>
       <select id="f-country"><option value="">All places</option></select>
@@ -676,6 +678,7 @@
       <button class="btn" id="sel-notrip">Not part of a trip</button>
       <button class="btn" id="sel-album">Add to album…</button>
       <button class="btn" id="sel-loc">📍 Set location…</button>
+      <button class="btn" id="sel-like" title="Find photos that look like the ticked ones (smart search)">✨ More like these</button>
       <button class="btn" id="sel-gift">🎁 Add to gift…</button><button class="btn" id="sel-gift-more" title="Choose another gift" style="display:none;padding:6px 8px">▾</button>
       <button class="btn" id="sel-trash">🗑 Trash</button>
       <button class="btn" id="sel-done">Done</button>
@@ -2256,14 +2259,73 @@ function fillCities() {
   fci.value = grid.filters.city || "";
 }
 
+const FILTER_KEYS = ["q", "year", "country", "city", "trip", "kind", "person", "month", "day", "chapter", "event", "best", "burst", "flying", "contributor", "favorite", "loose", "album", "person2", "ids", "stay", "people", "together", "without", "only", "nobody", "min_people", "orient", "screenshot", "camera", "nolocation", "like"];
+const EXTRA_LABELS = { orient: v => v, screenshot: () => "screenshots", camera: v => "camera: " + v, nolocation: () => "no location", min_people: v => v + "+ people", only: () => "nobody else", nobody: () => "nobody in it", without: () => "without…", together: () => "together", like: () => "look-alikes" };
+function renderQueryChips(res) {
+  const box = $("#q-chips"); box.replaceChildren();
+  const chips = (res && res.chips) || [];
+  for (const c of chips) {
+    const el = document.createElement("span"); el.className = "chip"; el.title = "Understood from what you typed; ✕ drops just this part";
+    el.append(document.createTextNode(c.label));
+    if (c.keys && c.keys.length) {
+      const x = document.createElement("button"); x.textContent = "✕";
+      x.onclick = () => {                 // keep the rest of what was understood as plain filters, drop this piece
+        const f = { ...grid.filters, q: res.rest || "" };
+        for (const [k, v] of Object.entries(res.parsed || {})) if (!c.keys.includes(k) && !f[k]) f[k] = v;
+        const titles = { people: "peopleTitle", together: "peopleTitle", person: "personName", stay: "stayTitle", trip: "tripTitle", album: "albumTitle" };
+        for (const o of chips) if (o !== c && o.keys && titles[o.keys[0]]) f[titles[o.keys[0]]] = o.label.replace(/^(at |trip: |album: )/, "");
+        for (const k of c.keys) delete f[k];
+        setFilters(f);
+      };
+      el.append(x);
+    }
+    box.append(el);
+  }
+  // filters that have no control of their own (set from a chip or a group) get a chip too
+  for (const k of Object.keys(EXTRA_LABELS)) if (grid.filters[k] && !(res && res.parsed && res.parsed[k])) {
+    const el = document.createElement("span"); el.className = "chip"; el.append(document.createTextNode(EXTRA_LABELS[k](grid.filters[k])));
+    const x = document.createElement("button"); x.textContent = "✕"; x.onclick = () => { const f = { ...grid.filters }; delete f[k]; setFilters(f); }; el.append(x); box.append(el);
+  }
+}
+let exploreSeq = 0;
+async function loadExplore(parsed) {
+  const box = $("#explore"); const f = { ...(parsed || {}), ...grid.filters };     // what was typed counts as a filter here
+  const active = FILTER_KEYS.some(k => k !== "kind" && k !== "q" && f[k]) || !!f.q;
+  if (!active) { box.classList.add("hidden"); return; }
+  const seq = ++exploreSeq;
+  const q = new URLSearchParams(); for (const k of FILTER_KEYS) if (grid.filters[k]) q.set(k, grid.filters[k]);
+  const r = await api("/api/photos/facets?" + q).catch(() => null);
+  if (seq !== exploreSeq || !r) return;
+  box.replaceChildren();
+  const add = (label, items, on) => {
+    if (!items.length) return;
+    const s = document.createElement("span"); s.className = "small muted"; s.textContent = label; s.style.marginLeft = "6px"; box.append(s);
+    for (const it of items) { const b = document.createElement("button"); b.className = "chip"; b.style.cursor = "pointer"; b.textContent = `${it.label} · ${fmt(it.n)}`; b.onclick = () => on(it); box.append(b); }
+  };
+  const years = r.years.map(y => ({ ...y, label: y.year }));
+  const g = { ...grid.filters, ...(parsed || {}), q: "" };     // clicking a facet turns the typed words into plain filters
+  if (parsed) { const titles = { people: "peopleTitle", together: "peopleTitle", stay: "stayTitle", trip: "tripTitle" }; for (const [k, t] of Object.entries(titles)) if (parsed[k] && !g[t]) g[t] = ""; }
+  if (!f.year && years.length > 1) add("Years:", years.slice(0, 12), it => setFilters({ ...g, year: it.year, month: "", day: "" }));
+  const people = r.people.filter(p => String(p.id) !== String(f.person)).map(p => ({ ...p, label: p.name }));
+  if (people.length) add("People:", people.slice(0, 10), it => setFilters(f.person && !f.person2 ? { ...g, person2: it.id } : { ...g, person: it.id, personName: it.name }));
+  const stays = r.stays.filter(s => String(s.id) !== String(f.stay)).map(s => ({ ...s, label: s.name }));
+  if (stays.length) add("Places:", stays.slice(0, 8), it => setFilters({ ...g, stay: it.id, stayTitle: it.name }));
+  const places = (f.country ? r.places.filter(p => p.city !== f.city) : r.countries).map(p => ({ ...p, label: f.country ? p.city : p.country }));
+  if (places.length > 1 || (places.length === 1 && !f.country)) add(f.country ? "Towns:" : "Countries:", places.slice(0, 8), it => setFilters(f.country ? { ...g, city: it.city } : { ...g, country: it.code, city: "" }));
+  const trips = r.trips.filter(t => String(t.id) !== String(f.trip)).map(t => ({ ...t, label: "✈ " + t.title }));
+  if (trips.length) add("Trips:", trips.slice(0, 6), it => setFilters({ ...g, trip: it.id, tripTitle: it.title }));
+  if (!f.kind && r.kinds.length > 1) add("", r.kinds.filter(k => k.kind !== "live_video").map(k => ({ ...k, label: k.kind === "video" ? "videos" : "photos" })), it => setFilters({ ...g, kind: it.kind }));
+  box.classList.toggle("hidden", !box.children.length);
+}
 function setFilters(f) {
   grid = { filters: f, offset: 0, total: 0, items: [], loading: false, lastMonth: "", loaded: true };
+  renderQueryChips(null); if (!f.q) loadExplore(); else $("#explore").classList.add("hidden");
   $("#grid").replaceChildren();
   $("#f-year").value = f.year || ""; $("#f-country").value = f.country || ""; $("#f-kind").value = f.kind || ""; $("#f-best").checked = !!f.best; $("#f-fav").checked = !!f.favorite; $("#f-loose").checked = !!f.loose;
   $("#f-q").value = f.q || ""; $("#f-q-clear").classList.toggle("hidden", !f.q);
   fillCities();
   const chip = $("#f-trip");
-  const label = f.stay ? "Place: " + (f.stayTitle || "") : f.people || f.together ? "People: " + (f.peopleTitle || "") : f.trip ? "Trip: " + (f.tripTitle || "") : f.person ? "Person: " + (f.personName || "")
+  const label = f.like ? `Photos like the ${f.like.split(",").length} you picked` : f.stay ? "Place: " + (f.stayTitle || "") : f.people || f.together ? "People: " + (f.peopleTitle || "") : f.trip ? "Trip: " + (f.tripTitle || "") : f.person ? "Person: " + (f.personName || "")
     : f.chapter ? "Chapter: " + (f.chapterTitle || "") : f.event ? "Event: " + (f.eventTitle || "") : f.burst ? (f.burstTitle || "Burst") : f.flying ? (f.eventTitle || f.monthTitle || "Aircraft") : f.contributor ? (f.eventTitle || "Added by " + f.contributor) : f.album ? "Album: " + (f.albumTitle || "") : f.ids ? (f.eventTitle || "Suggested photos")
     : (f.month || f.day) ? (f.monthTitle || f.month || f.day) : "";
   chip.classList.toggle("hidden", !label);
@@ -2388,6 +2450,7 @@ $("#sel-gift").onclick = async ev => {
   giftMenu(ev.currentTarget);
 };
 $("#sel-gift-more").onclick = ev => { if (!sel.ids.size) return toast("Tick some photos first."); giftMenu(ev.currentTarget); };
+$("#sel-like").onclick = () => { if (!sel.ids.size) return toast("Tick some photos first."); const ids = selIds().slice(0, 50); setSelectMode(false); setFilters({ like: ids.join(","), kind: "photo" }); };
 $("#sel-loc").onclick = () => { if (!sel.ids.size) return toast("Tick some photos first."); openLocation(selIds(), `${sel.ids.size} photos`); };
 $("#sel-trash").onclick = async () => {
   if (!sel.ids.size) return toast("Tick some photos first.");
@@ -2399,12 +2462,13 @@ async function loadMorePhotos() {
   grid.loading = true;
   const mine = grid;
   const q = new URLSearchParams({ offset: grid.offset, limit: PAGE });
-  for (const k of ["q", "year", "country", "city", "trip", "kind", "person", "month", "day", "chapter", "event", "best", "burst", "flying", "contributor", "favorite", "loose", "album", "person2", "ids", "stay", "people", "together", "without", "only", "nobody", "min_people"]) if (grid.filters[k]) q.set(k, grid.filters[k]);
+  for (const k of FILTER_KEYS) if (grid.filters[k]) q.set(k, grid.filters[k]);
   try {
     const res = await api("/api/photos?" + q);
     if (mine !== grid) return;  // filters changed meanwhile
     grid.total = res.total;
     const box = $("#grid"), frag = document.createDocumentFragment();
+    if (!grid.offset) { renderQueryChips(res); if (grid.filters.q) loadExplore(res.parsed); }
     if (grid.filters.q && !grid.offset) {
       const h = document.createElement("div"); h.className = "month";
       const understood = res.understood ? ` (understood: ${res.understood})` : "";
