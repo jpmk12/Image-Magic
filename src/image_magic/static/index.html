@@ -773,7 +773,7 @@
       <i>"Show me the first photos from Germany"</i>. Claude reads your catalog (dates, places, people's names, captions), never the photos themselves.</p>
     <div class="ask-log" id="ask-log"></div>
     <form class="row" id="ask-form">
-      <input type="text" id="ask-q" placeholder="Ask about your photos…" style="max-width:640px;flex:1" autocomplete="off">
+      <input type="text" id="ask-q" placeholder="Ask about your life: when did we last see the Hendersons? show me the kids at grandma's last summer…" style="max-width:640px;flex:1" autocomplete="off">
       <button class="btn primary" type="submit" id="ask-send">Ask</button>
       <button class="btn" type="button" id="ask-reset" title="Start a new conversation">New</button>
     </form>
@@ -3979,12 +3979,17 @@ function builtinMusic(actx, out, t0, total, style) {
 }
 
 // ---- ask my life
-function addMsg(cls, text, items) {
+function addMsg(cls, text, items, sets) {
   const m = document.createElement("div"); m.className = "msg " + cls; m.textContent = text;
   if (items && items.length) {
     const strip = document.createElement("div"); strip.className = "strip";
     items.forEach((it, i) => { const im = document.createElement("img"); im.src = media("thumb", it.id); im.alt = ""; im.onclick = () => openLightbox(i, items); strip.append(im); });
     m.append(strip);
+  }
+  if (sets && sets.length) {
+    const row = document.createElement("div"); row.className = "row"; row.style.cssText = "flex-wrap:wrap;gap:6px;margin-top:8px";
+    for (const s of sets) { const b = document.createElement("button"); b.className = "chip"; b.style.cursor = "pointer"; b.textContent = `📂 ${s.title} · ${fmt(s.total)}`; b.title = "Open these photos on the Photos tab"; b.onclick = () => goPhotos(s.filters); row.append(b); }
+    m.append(row);
   }
   $("#ask-log").append(m); m.scrollIntoView({ block: "end" });
   return m;
@@ -3994,7 +3999,7 @@ $("#ask-form").onsubmit = async ev => {
   const q = $("#ask-q").value.trim(); if (!q) return;
   $("#ask-q").value = ""; addMsg("q", q);
   const thinking = addMsg("a", "Looking through your library…"); $("#ask-send").disabled = true;
-  try { const r = await api("/api/ask", { question: q }); thinking.remove(); addMsg("a", r.answer || "I couldn't find an answer in your library.", r.items); for (const a of r.actions || []) doAction(a); }
+  try { const r = await api("/api/ask", { question: q }); thinking.remove(); addMsg("a", r.answer || "I couldn't find an answer in your library.", r.items, r.sets); for (const a of r.actions || []) doAction(a); }
   catch (e) { thinking.textContent = e.message; }
   $("#ask-send").disabled = false; $("#ask-q").focus();
 };

@@ -387,6 +387,13 @@ program only. Your photos and settings are kept.
   for good; **Look again** searches for new ones. You can also name a spot yourself from the
   location picker's map pin (★ Save the pin as a named place). Photos keep their own GPS; the
   place is a label on top.
+- **Ask knows the search:** "Ask" now has the same understanding as the search box. Ask it "the
+  kids at grandma's last summer", "Emma's 5th birthday" or "hikes with Jack" and it finds the
+  photos through the search parser (people, groups, named places, towns, trips, dates, kinds of
+  event, "videos", "portrait"...), tells you what it understood, and can list your events with
+  their kinds. Every set it looked at becomes a link under the answer that opens the Photos tab
+  with the same filters, so an answer is never a dead end. Its overview of the library now
+  includes your named places, the yearly series and how many events of each kind there are.
 - **Faces across the years:** a face signature drifts as someone grows, so one child used to end
   up as two or three "Who is this?" groups. Each person now has a centre per two-year period as
   well as an overall one, and a new face joins on whichever is nearer in time. When an unnamed

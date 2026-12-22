@@ -159,3 +159,25 @@ def test_ask_can_act(library):
     assert "at least one filter" in asker.run_tool("open_photos", {**empty, "title": ""})
     assert "not a text query" in asker.run_tool("replay_photos", {**empty, "query": "beach", "title": ""})
     assert "recent_events" in ask.library_summary(conn)
+
+
+def test_find_and_list_events_tools_make_links(library, monkeypatch):
+    """`find` goes through the search parser: it reports what it understood, and every search becomes a set to open."""
+    conn, lib = library
+    from image_magic.server import find_photos
+    asker = ask.Asker(conn, Settings(apple_id="x", library_path=str(lib)), find_photos)
+    asker.shown, asker.actions, asker.sets = [], [], []
+    out = json.loads(asker.run_tool("find", {"question": "photos from 2019", "limit": 10}))
+    assert out["total_matches"] >= 3 and out["understood"] == ["2019"] and out["picture_search_words"] == ""
+    assert asker.sets and asker.sets[0]["filters"]["from"] == "2019-01-01" and asker.sets[0]["total"] == out["total_matches"]
+    assert "Nothing in that" in asker.run_tool("find", {"question": "", "limit": 5}) or "Say what" in asker.run_tool("find", {"question": "", "limit": 5})
+    ev = json.loads(asker.run_tool("list_events", {"year": "2019", "kind": "", "person": "", "limit": 10}))
+    assert ev["total"] == len(ev["events"]) and all(set(e) >= {"id", "day", "title", "kind", "photos"} for e in ev["events"])   # single photos make no events here
+    assert "No person named" in asker.run_tool("list_events", {"year": "", "kind": "", "person": "Nobody", "limit": 5})
+    bad = json.loads(asker.run_tool("search_photos", {"event_kind": "picnic", "query": ""}))
+    assert "Unknown event kind" in bad["error"]
+    # search_photos also remembers its set, with the display names the Photos chip needs
+    json.loads(asker.run_tool("search_photos", {"country": "JO", "query": "", "limit": 5}))
+    assert asker.sets[-1]["filters"] == {"country": "JO"}
+    summary = ask.library_summary(conn)
+    assert "places" in summary and "series" in summary and "event_kinds" in summary

@@ -368,6 +368,12 @@ Service features (flying log, squadron yearbook) slot into S2 (log) and S9 (year
   pages for index/chapters/trips/events/albums (+ years with everything), stories and
   milestones inline, optional voice notes; `archive` job with progress; Home panel.
 - Phase 6 complete.
+- **Ask with retrieval** (v0.70.0): `ask.py` tools `find` (query.parse → find_photos/_items;
+  returns understood chips, picture-search words, total, sample) and `list_events` (year, kind,
+  person); `search_photos` filters gain `people`/`together`, `place` (stays), `event_kind`.
+  `Asker._remember_set` collects every search as `{title, filters, total}` returned as `sets`
+  (with chip display names via `_titled`); the page renders them as 📂 links → `goPhotos`.
+  `library_summary` adds `places`, `series`, `event_kinds`.
 - **Faces across ages** (v0.69.0): `ages.py` (`face_years`, `period_centres` per 2 years,
   `nearest`, `cooccur`, `suggestions` with BRIDGE_MIN 0.36 / BRIDGE_GAP_YEARS 4, `decline`).
   `faces.group_faces` joins on max(overall, nearest-period) similarity against
