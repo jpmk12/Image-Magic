@@ -368,6 +368,11 @@ Service features (flying log, squadron yearbook) slot into S2 (log) and S9 (year
   pages for index/chapters/trips/events/albums (+ years with everything), stories and
   milestones inline, optional voice notes; `archive` job with progress; Home panel.
 - Phase 6 complete.
+- **Forgotten + Wander** (v0.72.0): `views(asset_id, n, last)` recorded by `/media/view` (not
+  `&pre=1` preloads); `memories.forgotten_where/forgotten` (good = quality ≥ 60 or named person or
+  favourite; round-robin across years), browse filter `forgotten`; `memories.wander(from, avoid)`
+  hops by person / city / same day / trip / country into another year. Routes `/api/forgotten`,
+  `/api/wander?from&avoid`; Memories panels "Forgotten photos" and "Wander" with a trail.
 - **Saved searches that watch** (v0.71.0): `albums.watch` column + `album_seen(album_id, asset_id)`;
   `new_matches` (matches minus seen, watched smart albums), `mark_seen`, `set_watch`; listing adds
   `new_count`. Inbox kind `watch` (`_watched`, action `album_seen`; accept and skip both mark seen,

@@ -154,3 +154,123 @@ def this_day_pins(conn: sqlite3.Connection, today: date | None = None, window: i
         out.append({"year": y, "id": r["id"], "taken_at": r["taken_at"], "lat": r["lat"], "lon": r["lon"],
                     "place": ", ".join(x for x in [r["city"], r["country"]] if x), "days_off": off})
     return out
+
+
+# ---- forgotten photos and wandering --------------------------------------------------
+
+VIEWS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS views (
+    asset_id  INTEGER PRIMARY KEY,
+    n         INTEGER NOT NULL DEFAULT 0,
+    last      TEXT
+);
+"""
+FORGOTTEN_MIN_AGE_DAYS = 365
+GOOD = "(quality_score >= 60 OR favorite = 1 OR EXISTS (SELECT 1 FROM faces f JOIN persons p ON p.id = f.person_id WHERE f.asset_id = assets.id AND p.name IS NOT NULL))"
+
+
+def ensure_views(conn: sqlite3.Connection) -> None:
+    conn.executescript(VIEWS_SCHEMA)
+
+
+def record_view(conn: sqlite3.Connection, asset_id: int) -> None:
+    """The full-size picture was opened (the viewer, a replay, the shuffle). Never raises."""
+    try:
+        ensure_views(conn)
+        conn.execute("INSERT INTO views (asset_id, n, last) VALUES (?, 1, datetime('now')) "
+                     "ON CONFLICT(asset_id) DO UPDATE SET n = n + 1, last = excluded.last", (asset_id,))
+        conn.commit()
+    except sqlite3.Error:
+        pass
+
+
+def forgotten_where() -> str:
+    """Good photos you have never opened, not hearted, in no hand-picked album, and at least a year old."""
+    return (f"{VISIBLE} AND kind = 'photo' AND burst_best = 1 AND favorite = 0 AND taken_at IS NOT NULL "
+            f"AND taken_at < date('now', '-{FORGOTTEN_MIN_AGE_DAYS} days') AND {GOOD} "
+            "AND NOT EXISTS (SELECT 1 FROM views v WHERE v.asset_id = assets.id) "
+            "AND NOT EXISTS (SELECT 1 FROM album_items ai WHERE ai.asset_id = assets.id)")
+
+
+def forgotten(conn: sqlite3.Connection, limit: int = 18, rng: random.Random | None = None) -> dict:
+    """A spread of forgotten photos: a few from each year, best first, in a random order within a year."""
+    rng = rng or random.Random()
+    ensure_views(conn)
+    try:
+        rows = conn.execute(f"SELECT id, substr(taken_at, 1, 4) AS y, quality_score FROM assets WHERE {forgotten_where()}").fetchall()
+    except sqlite3.OperationalError:
+        rows = []
+    by_year: dict[str, list] = defaultdict(list)
+    for r in rows:
+        by_year[r["y"]].append(r)
+    picked: list[int] = []
+    years = sorted(by_year, reverse=True)
+    for ys in by_year.values():
+        rng.shuffle(ys)
+    while len(picked) < limit and any(by_year.values()):
+        for y in years:
+            if by_year[y] and len(picked) < limit:
+                picked.append(by_year[y].pop()["id"])
+    items = browse.by_ids(conn, picked)
+    order = {i: k for k, i in enumerate(picked)}
+    items.sort(key=lambda it: order.get(it["id"], 0))
+    return {"total": len(rows), "years": len(years), "items": items}
+
+
+def _people_of(conn: sqlite3.Connection, asset_id: int) -> list[tuple[int, str]]:
+    return [(r[0], r[1]) for r in conn.execute(
+        "SELECT DISTINCT p.id, p.name FROM faces f JOIN persons p ON p.id = f.person_id WHERE f.asset_id = ? AND p.name IS NOT NULL AND p.hidden = 0", (asset_id,))]
+
+
+def wander(conn: sqlite3.Connection, from_id: int | None = None, rng: random.Random | None = None, avoid: list[int] | None = None) -> dict | None:
+    """One hop through the library: from a photo to another that shares a person, a place, a day of
+    the year or a trip, but in another year or place. Returns {"item", "link", "kind"}; the first
+    hop (no from_id) starts from a good random photo."""
+    rng = rng or random.Random()
+    avoid_set = set(avoid or [])
+    vis = f"{VISIBLE} AND kind = 'photo' AND burst_best = 1"
+    if from_id is None:
+        d = shuffle(conn, rng)
+        return {"item": d, "link": "Somewhere to start", "kind": "start"} if d else None
+    cur = conn.execute("SELECT id, taken_at, lat, lon, city, country, trip_id, event_id FROM assets WHERE id = ?", (from_id,)).fetchone()
+    if not cur:
+        return None
+    avoid_set.add(from_id)
+    year = (cur["taken_at"] or "")[:4]
+    hops: list[tuple[str, str, str, list]] = []          # (kind, sql, label template, args)
+    for pid, name in _people_of(conn, from_id):
+        hops.append(("person", f"SELECT a.id, substr(a.taken_at,1,4) AS y FROM assets a JOIN faces f ON f.asset_id = a.id WHERE f.person_id = ? AND a.{vis.replace(' AND ', ' AND a.')} "
+                     "AND substr(a.taken_at,1,4) != ? ORDER BY RANDOM() LIMIT 30", f"{name}, {{gap}}", [pid, year]))
+    if cur["city"]:
+        hops.append(("place", f"SELECT id, substr(taken_at,1,4) AS y FROM assets WHERE city = ? AND {vis} AND substr(taken_at,1,4) != ? ORDER BY RANDOM() LIMIT 30",
+                     f"Back in {cur['city']}, {{gap}}", [cur["city"], year]))
+    if cur["taken_at"]:
+        md = cur["taken_at"][5:10]
+        hops.append(("day", f"SELECT id, substr(taken_at,1,4) AS y FROM assets WHERE substr(taken_at,6,5) = ? AND {vis} AND substr(taken_at,1,4) != ? ORDER BY RANDOM() LIMIT 30",
+                     "The same day, {gap}", [md, year]))
+    if cur["trip_id"]:
+        hops.append(("trip", f"SELECT id, substr(taken_at,1,4) AS y FROM assets WHERE trip_id = ? AND {vis} AND id != ? ORDER BY RANDOM() LIMIT 30",
+                     "Later on the same trip", [cur["trip_id"], from_id]))
+    if cur["country"]:
+        hops.append(("country", f"SELECT id, substr(taken_at,1,4) AS y FROM assets WHERE country = ? AND {vis} AND (city IS NULL OR city != ?) ORDER BY RANDOM() LIMIT 30",
+                     f"Elsewhere in {cur['country']}", [cur["country"], cur["city"] or ""]))
+    rng.shuffle(hops)
+    for kind, sql, label, args in hops:
+        try:
+            rows = [r for r in conn.execute(sql, args) if r["id"] not in avoid_set]
+        except sqlite3.OperationalError:
+            continue
+        if not rows:
+            continue
+        r = rng.choice(rows)
+        try:
+            gap = int(r["y"]) - int(year)
+        except (TypeError, ValueError):
+            gap = 0
+        gap_txt = f"{abs(gap)} year{'s' if abs(gap) != 1 else ''} {'later' if gap > 0 else 'earlier'}" if gap else "the same year"
+        d = browse.photo_detail(conn, r["id"])
+        if d:
+            _with_description(conn, [d])
+            return {"item": d, "link": label.format(gap=gap_txt), "kind": kind}
+    d = shuffle(conn, rng)
+    return {"item": d, "link": "A fresh start", "kind": "start"} if d else None

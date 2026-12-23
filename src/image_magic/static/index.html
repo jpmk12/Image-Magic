@@ -789,6 +789,22 @@
       <div class="shuffle" id="mem-shuffle-box" style="margin-top:12px"><p class="muted">Nothing yet.</p></div>
     </div>
     <div class="panel">
+      <div class="row" style="justify-content:space-between">
+        <h2 style="margin:0">Forgotten photos</h2>
+        <div class="row"><button class="btn" id="mem-forgotten-more">🎲 Others</button><button class="btn" id="mem-forgotten-all">Open them all</button></div>
+      </div>
+      <p class="small muted" id="mem-forgotten-note" style="margin-top:4px">Good photos at least a year old that you have never opened, hearted or put in an album.</p>
+      <div class="mem-row" id="mem-forgotten"><p class="muted">Nothing yet.</p></div>
+    </div>
+    <div class="panel">
+      <div class="row" style="justify-content:space-between">
+        <h2 style="margin:0">Wander</h2>
+        <div class="row"><button class="btn" id="mem-wander-back" title="Back one hop">← Back</button><button class="btn primary" id="mem-wander-next">Next hop →</button></div>
+      </div>
+      <p class="small muted" style="margin-top:4px">One photo leads to another: the same person years later, the same town on another visit, the same day in another year.</p>
+      <div class="shuffle" id="mem-wander-box"><p class="muted">Click Next hop to start.</p></div>
+    </div>
+    <div class="panel">
       <h2>On this day</h2>
       <div id="mem-otd"><p class="muted">No photos from this day in past years.</p></div>
     </div>
@@ -2268,8 +2284,8 @@ function fillCities() {
   fci.value = grid.filters.city || "";
 }
 
-const FILTER_KEYS = ["q", "year", "country", "city", "trip", "kind", "person", "month", "day", "chapter", "event", "best", "burst", "flying", "contributor", "favorite", "loose", "album", "person2", "ids", "stay", "people", "together", "without", "only", "nobody", "min_people", "orient", "screenshot", "camera", "nolocation", "like", "ekind", "series"];
-const EXTRA_LABELS = { ekind: v => (EVENT_KINDS[v] ? EVENT_KINDS[v].icon + " " + EVENT_KINDS[v].name.toLowerCase() + "s" : v), orient: v => v, screenshot: () => "screenshots", camera: v => "camera: " + v, nolocation: () => "no location", min_people: v => v + "+ people", only: () => "nobody else", nobody: () => "nobody in it", without: () => "without…", together: () => "together", like: () => "look-alikes" };
+const FILTER_KEYS = ["q", "year", "country", "city", "trip", "kind", "person", "month", "day", "chapter", "event", "best", "burst", "flying", "contributor", "favorite", "loose", "album", "person2", "ids", "stay", "people", "together", "without", "only", "nobody", "min_people", "orient", "screenshot", "camera", "nolocation", "like", "ekind", "series", "forgotten"];
+const EXTRA_LABELS = { forgotten: () => "forgotten photos", ekind: v => (EVENT_KINDS[v] ? EVENT_KINDS[v].icon + " " + EVENT_KINDS[v].name.toLowerCase() + "s" : v), orient: v => v, screenshot: () => "screenshots", camera: v => "camera: " + v, nolocation: () => "no location", min_people: v => v + "+ people", only: () => "nobody else", nobody: () => "nobody in it", without: () => "without…", together: () => "together", like: () => "look-alikes" };
 function renderQueryChips(res) {
   const box = $("#q-chips"); box.replaceChildren();
   const chips = (res && res.chips) || [];
@@ -2334,7 +2350,7 @@ function setFilters(f) {
   $("#f-q").value = f.q || ""; $("#f-q-clear").classList.toggle("hidden", !f.q);
   fillCities();
   const chip = $("#f-trip");
-  const label = f.series ? "Series: " + (f.eventTitle || "") : f.like ? `Photos like the ${f.like.split(",").length} you picked` : f.stay ? "Place: " + (f.stayTitle || "") : f.people || f.together ? "People: " + (f.peopleTitle || "") : f.trip ? "Trip: " + (f.tripTitle || "") : f.person ? "Person: " + (f.personName || "")
+  const label = f.forgotten ? "Forgotten photos" : f.series ? "Series: " + (f.eventTitle || "") : f.like ? `Photos like the ${f.like.split(",").length} you picked` : f.stay ? "Place: " + (f.stayTitle || "") : f.people || f.together ? "People: " + (f.peopleTitle || "") : f.trip ? "Trip: " + (f.tripTitle || "") : f.person ? "Person: " + (f.personName || "")
     : f.chapter ? "Chapter: " + (f.chapterTitle || "") : f.event ? "Event: " + (f.eventTitle || "") : f.burst ? (f.burstTitle || "Burst") : f.flying ? (f.eventTitle || f.monthTitle || "Aircraft") : f.contributor ? (f.eventTitle || "Added by " + f.contributor) : f.album ? "Album: " + (f.albumTitle || "") : f.ids ? (f.eventTitle || "Suggested photos")
     : (f.month || f.day) ? (f.monthTitle || f.month || f.day) : "";
   chip.classList.toggle("hidden", !label);
@@ -3338,7 +3354,7 @@ function showReplay(i) {
     el.onerror = () => { const im = document.createElement("img"); im.src = media("view", it.id); el.replaceWith(im); }; }
   else { el = document.createElement("img"); el.src = media("view", it.id); }
   stage.prepend(el);
-  if (i + 1 < rp.items.length) { const pre = new Image(); pre.src = media("view", rp.items[i + 1].id); }
+  if (i + 1 < rp.items.length) { const pre = new Image(); pre.src = media("view", rp.items[i + 1].id) + "&pre=1"; }
   if (rp.audio) { rp.audio.pause(); rp.audio = null; }
   let hold = 0;
   if (it.voice_id) {
@@ -3443,8 +3459,42 @@ async function loadHolidays() {
     sec.append(head, row); return sec;
   }));
 }
+async function loadForgotten() {
+  const r = await api("/api/forgotten").catch(() => null); const box = $("#mem-forgotten"); if (!r) return;
+  $("#mem-forgotten-note").textContent = r.total ? `${fmt(r.total)} good photos from ${r.years} year${r.years === 1 ? "" : "s"} that you have never opened, hearted or put in an album. Opening one takes it off the list.`
+    : "Good photos at least a year old that you have never opened, hearted or put in an album. Nothing is waiting right now.";
+  $("#mem-forgotten-all").classList.toggle("hidden", !r.total);
+  box.replaceChildren(...(r.items.length ? r.items.map((it, i) => tileFor(it, r.items, i)) : [Object.assign(document.createElement("p"), { className: "muted", textContent: "Nothing forgotten. Every good photo has had a look." })]));
+}
+$("#mem-forgotten-more").onclick = loadForgotten;
+$("#mem-forgotten-all").onclick = () => goPhotos({ forgotten: "1", eventTitle: "Forgotten photos" });
+const wander = { trail: [] };
+function renderWander(w) {
+  const box = $("#mem-wander-box"); if (!w || !w.item) { box.innerHTML = '<p class="muted">Nowhere to go from here yet. Download some photos first.</p>'; return; }
+  const d = w.item; box.replaceChildren();
+  const img = document.createElement("img"); img.src = media("view", d.id); img.alt = ""; img.onclick = () => openLightbox(0, [d]);
+  const side = document.createElement("div");
+  const link = document.createElement("div"); link.className = "small"; link.style.cssText = "color:var(--accent);font-weight:600;margin-bottom:6px"; link.textContent = "↳ " + w.link;
+  const cap = document.createElement("div"); cap.className = "cap"; cap.textContent = d.caption || "";
+  const when = new Date(d.taken_at);
+  const meta = document.createElement("p"); meta.className = "muted";
+  meta.textContent = [when.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" }), [d.city, d.country].filter(Boolean).join(", "), d.trip_title ? "Trip: " + d.trip_title : ""].filter(Boolean).join(" · ");
+  const acts = document.createElement("div"); acts.className = "row";
+  const rp = document.createElement("button"); rp.className = "btn"; rp.textContent = "▶ Replay this day"; rp.onclick = () => openReplay({ day: d.taken_at.slice(0, 10) }, fmtDate(d.taken_at)); acts.append(rp);
+  const trail = document.createElement("div"); trail.className = "row"; trail.style.cssText = "flex-wrap:wrap;gap:4px;margin-top:10px";
+  wander.trail.forEach((t, i) => { const im = document.createElement("img"); im.src = media("thumb", t.item.id); im.alt = ""; im.title = t.link; im.style.cssText = `width:40px;height:40px;object-fit:cover;border-radius:6px;cursor:pointer;opacity:${i === wander.trail.length - 1 ? 1 : 0.6}`; im.onclick = () => { wander.trail = wander.trail.slice(0, i + 1); renderWander(wander.trail[i]); }; trail.append(im); });
+  side.append(link, cap, meta, acts, trail); box.append(img, side);
+}
+async function wanderNext() {
+  const last = wander.trail[wander.trail.length - 1];
+  const avoid = wander.trail.slice(-12).map(t => t.item.id).join(",");
+  try { const w = await api("/api/wander" + (last ? `?from=${last.item.id}&avoid=${avoid}` : "")); if (w) { wander.trail.push(w); renderWander(w); } } catch (e) { toast(e.message); }
+}
+$("#mem-wander-next").onclick = wanderNext;
+$("#mem-wander-back").onclick = () => { if (wander.trail.length > 1) { wander.trail.pop(); renderWander(wander.trail[wander.trail.length - 1]); } };
 async function loadMemories() {
-  loadHolidays();
+  loadHolidays(); loadForgotten();
+  if (!wander.trail.length) wanderNext();
   const m = await api("/api/memories").catch(e => { toast(e.message); return null; });
   if (!m) return;
   renderShuffle(m.shuffle);

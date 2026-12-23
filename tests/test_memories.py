@@ -59,3 +59,40 @@ def test_similar_uses_embeddings(tmp_path):
     sim = memories.similar(conn, "k", aid)
     assert all(s["id"] != aid for s in sim)
     assert all(not s["taken_at"].startswith("2018-03-14") for s in sim)
+
+
+def test_forgotten_and_wander(tmp_path):
+    conn, lib = build(tmp_path)
+    conn.execute("UPDATE assets SET quality_score = 80")
+    conn.execute("INSERT INTO persons (id, name, created) VALUES (1, 'Emma', 'now')")
+    from image_magic import browse, faces
+    faces.ensure_schema(conn)
+    home = [r[0] for r in conn.execute("SELECT id FROM assets WHERE path LIKE 'h/%' ORDER BY taken_at")]
+    for aid in home[:6]:        # Emma in the first six home photos (2017)
+        conn.execute("INSERT INTO faces (asset_id, person_id, locked, x1, y1, x2, y2, score, kps, size_px) VALUES (?, 1, 1, 0, 0, .2, .2, .9, '[]', 100)", (aid,))
+    conn.commit()
+    f = memories.forgotten(conn, limit=8, rng=random.Random(1))
+    assert f["total"] == conn.execute("SELECT COUNT(*) FROM assets WHERE kind = 'photo'").fetchone()[0] and f["years"] == 5
+    assert len(f["items"]) == 8 and len({it["taken_at"][:4] for it in f["items"]}) == 5     # spread across the years
+    assert len(browse.ids(conn, {"forgotten": "1"})) == f["total"]
+    # opening a photo, hearting one, filing one: off the list
+    memories.record_view(conn, home[0]); memories.record_view(conn, home[0])
+    conn.execute("UPDATE assets SET favorite = 1 WHERE id = ?", (home[1],))
+    from image_magic import albums
+    albums.create(conn, "Kept", ids=[home[2]])
+    assert memories.forgotten(conn)["total"] == f["total"] - 3
+    assert conn.execute("SELECT n FROM views WHERE asset_id = ?", (home[0],)).fetchone()[0] == 2
+    # wandering: starts somewhere good, then hops by person / place / day / trip, never repeating
+    rng = random.Random(3)
+    w = memories.wander(conn, None, rng)
+    assert w["kind"] == "start" and w["item"]["id"]
+    seen = [w["item"]["id"]]
+    kinds = set()
+    for _ in range(8):
+        w = memories.wander(conn, seen[-1], rng, avoid=seen)
+        assert w["item"]["id"] not in seen
+        seen.append(w["item"]["id"]); kinds.add(w["kind"])
+        assert w["link"]
+    assert kinds & {"person", "place", "day", "country"}
+    w = memories.wander(conn, home[0], random.Random(5))
+    assert w["kind"] in ("person", "place", "day") and w["item"]["taken_at"][:4] != "2017" or w["kind"] == "day"

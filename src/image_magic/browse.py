@@ -12,6 +12,9 @@ VISIBLE = "missing = 0 AND duplicate_of IS NULL AND kind != 'live_video'"
 def expand(conn: sqlite3.Connection, params: dict) -> dict:
     """Resolve an `album` filter into concrete filters (smart album) or a membership filter (manual),
     and a `holiday` key (christmas, birthday:<person>) into its date span in every year."""
+    if params.get("forgotten"):
+        from . import memories
+        memories.ensure_views(conn)           # the filter reads the views table; make sure it exists
     if params.get("holiday"):
         from . import holidays
         spans = holidays.spans(conn, str(params["holiday"]))
@@ -91,6 +94,9 @@ def _filters(params: dict, alias: str = "") -> tuple[str, list]:
     if params.get("series"):
         where.append(f"{a}event_id IN (SELECT id FROM events WHERE series = ? AND kind_conf >= 0.55)")
         args.append(str(params["series"]))
+    if params.get("forgotten"):
+        from . import memories
+        where.append(f"{a}id IN (SELECT id FROM assets WHERE {memories.forgotten_where()})")
     if params.get("person"):
         where.append(f"{a}id IN (SELECT asset_id FROM faces WHERE person_id = ?)")
         args.append(int(params["person"]))

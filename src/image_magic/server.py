@@ -258,7 +258,7 @@ def find_photos(conn, settings, q: dict) -> list[tuple[int, float]]:
     text = (q.get("q") or text).strip()[:200]
     has_filters = any(q.get(k) for k in ("year", "country", "city", "trip", "kind", "person", "person2", "month", "day", "chapter", "event", "best",
                                          "favorite", "flying", "contributor", "_album_items", "from", "to", "days", "birthday_md", "stay",
-                                         "people", "together", "without", "only", "nobody", "min_people", "orient", "screenshot", "camera", "nolocation", "ekind", "series"))
+                                         "people", "together", "without", "only", "nobody", "min_people", "orient", "screenshot", "camera", "nolocation", "ekind", "series", "forgotten"))
     allowed = None
     if has_filters:
         allowed = browse.ids(conn, q)
@@ -414,7 +414,7 @@ def make_handler(app: App):
                     return self._json(200, app.jobs.log_since(since))
                 if path.startswith(("/api/photos", "/api/photo/", "/api/facets", "/api/trips", "/api/replay",
                                     "/api/map", "/api/people", "/api/timeline", "/api/story", "/api/memories",
-                                    "/api/shuffle", "/api/similar/", "/api/review", "/api/context/", "/api/curate/", "/api/events", "/api/home", "/api/voice/", "/api/compare/", "/api/flying", "/api/book", "/api/review-queue", "/api/family", "/api/cleanup", "/api/albums", "/api/places/", "/api/daily", "/api/ids", "/api/inbox", "/api/bursts", "/api/trash", "/api/holidays", "/api/learning", "/api/gifts", "/api/stays", "/media/")):
+                                    "/api/shuffle", "/api/forgotten", "/api/wander", "/api/similar/", "/api/review", "/api/context/", "/api/curate/", "/api/events", "/api/home", "/api/voice/", "/api/compare/", "/api/flying", "/api/book", "/api/review-queue", "/api/family", "/api/cleanup", "/api/albums", "/api/places/", "/api/daily", "/api/ids", "/api/inbox", "/api/bursts", "/api/trash", "/api/holidays", "/api/learning", "/api/gifts", "/api/stays", "/media/")):
                     return self._browse(path, self._query())
             except Exception as e:
                 return self._json(500, {"error": str(e)})
@@ -554,6 +554,13 @@ def make_handler(app: App):
                 if path == "/api/shuffle":
                     from . import memories
                     return self._json(200, memories.shuffle(conn))
+                if path == "/api/forgotten":
+                    from . import memories
+                    return self._json(200, memories.forgotten(conn, int(q.get("limit") or 18)))
+                if path == "/api/wander":
+                    from . import memories
+                    avoid = [int(x) for x in str(q.get("avoid") or "").split(",") if x.strip().isdigit()]
+                    return self._json(200, memories.wander(conn, int(q["from"]) if q.get("from") else None, avoid=avoid))
                 if path == "/api/timeline":
                     from . import chapters
                     return self._json(200, app.cached("timeline", conn, lambda: chapters.timeline(conn)))
@@ -668,6 +675,9 @@ def make_handler(app: App):
                     return self._file(f, "image/jpeg", cache=True)
                 row = conn.execute("SELECT path, sha256, kind FROM assets WHERE id = ? AND missing = 0",
                                    (asset_id,)).fetchone()
+                if row and kind == "/media/view" and not q.get("pre"):
+                    from . import memories
+                    memories.record_view(conn, asset_id)          # "forgotten photos" are the ones never opened full-size
             finally:
                 conn.close()
             if not row:
@@ -1052,7 +1062,7 @@ def make_handler(app: App):
                     try:
                         filters = {k: v for k, v in dict(data.get("filters") or {}).items() if k in
                                    ("trip", "chapter", "person", "year", "month", "day", "country", "city", "q", "event", "best", "flying", "album", "favorite", "loose", "stay",
-                                    "people", "together", "without", "only", "nobody", "min_people", "orient", "screenshot", "camera", "nolocation", "like", "ekind", "series")}
+                                    "people", "together", "without", "only", "nobody", "min_people", "orient", "screenshot", "camera", "nolocation", "like", "ekind", "series", "forgotten")}
                         if path.endswith("check"):
                             return self._json(200, share.check(conn, filters))
                         folder = share.export(conn, settings.originals, settings.library, filters,
