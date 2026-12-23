@@ -664,7 +664,7 @@
       <span id="f-trip" class="chip hidden"></span>
       <button class="btn hidden" id="f-replay" title="Watch these photos in order, on the map">▶ Replay</button>
       <button class="btn hidden" id="f-share" title="Export a page with these photos, metadata removed">↗ Share</button>
-      <button class="btn hidden" id="f-save-album" title="Keep this search as a smart album that updates itself">＋ Save as album</button>
+      <button class="btn hidden" id="f-save-album" title="Keep this search as a smart album that updates itself; the inbox tells you when new photos match">＋ Save &amp; watch</button>
       <button class="btn" id="f-select" title="Tick several photos, then move them to a trip, an album or the trash">☑ Select</button>
       <span class="muted small" id="f-count"></span>
     </div>
@@ -1659,8 +1659,8 @@ $("#contrib-files").onchange = async ev => {
   $("#contrib-note").textContent = `${added} added, ${dup} already in the library, ${failed} failed. Trips and events pick them up at the next catalog update.`;
   ev.target.value = ""; loadFamily(); refresh();
 };
-const KIND_COLORS = { trip: "#b45309", people: "#7c3aed", location: "#0369a1", event: "#047857", clutter: "#6b7280", album: "#be185d" };
-const KIND_LABELS = { trip: "Trips", people: "People", location: "Locations", clutter: "Clutter", album: "Album ideas" };
+const KIND_COLORS = { trip: "#b45309", people: "#7c3aed", location: "#0369a1", event: "#047857", clutter: "#6b7280", album: "#be185d", watch: "#0f766e" };
+const KIND_LABELS = { trip: "Trips", people: "People", location: "Locations", clutter: "Clutter", album: "Album ideas", watch: "Saved searches" };
 const inboxState = { filter: "" };
 async function loadInbox() {
   const ib = await api("/api/inbox").catch(() => null); const panel = $("#inboxpanel");
@@ -1695,6 +1695,7 @@ async function loadInbox() {
       else if (c.action.do === "face_merge") { const n = prompt("Who is this?"); if (n) { await api("/api/people/rename", { id: c.person_id, name: n }).catch(e => toast(e.message)); await api("/api/inbox/skip", { key: c.key }).catch(() => {}); loadInbox(); } }
       else if (c.action.do === "face_name") { await api("/api/people/hide", { id: c.person_id, hidden: true }).catch(e => toast(e.message)); await api("/api/inbox/skip", { key: c.key }).catch(() => {}); loadInbox(); }
       else if (c.action.do === "trip_merge") { await api("/api/inbox/skip", { key: c.key }).catch(() => {}); loadInbox(); }
+      else if (c.action.do === "album_seen") { await api("/api/albums/watch", { id: c.action.album, watch: false }).catch(e => toast(e.message)); await api("/api/inbox/skip", { key: c.key }).catch(() => {}); toast("Not watching that album any more"); loadInbox(); }
     };
     skip.onclick = async () => { await api("/api/inbox/skip", { key: c.key }).catch(e => toast(e.message)); loadInbox(); };
     acts.append(yes, alt, skip); card.append(th, body, acts); box.append(card);
@@ -1711,6 +1712,7 @@ async function acceptCard(c, only, faces) {
   try {
     const r = await api("/api/inbox/accept", { key: c.key, name, ids: only || null, faces: faces || null });
     showDone(c, r.summary || "Done");
+    if (c.action.do === "album_seen") goPhotos({ ids: c.action.ids.join(","), eventTitle: `New in “${c.action.title}”` });
   } catch (e) { toast(e.message); }
   refresh();
 }
@@ -4060,15 +4062,16 @@ async function loadAlbums() {
     const body = document.createElement("div"); body.className = "body";
     const title = document.createElement("div"); title.className = "t"; title.textContent = a.title; title.title = "Click to rename";
     const sub = document.createElement("div"); sub.className = "muted small";
-    sub.textContent = (a.kind === "smart" ? "Smart album · " + Object.entries(a.filters).map(([k, v]) => `${k}: ${v}`).join(", ") + " · " : "") + `${fmt(a.photo_count)} photos`;
+    sub.textContent = (a.kind === "smart" ? "Smart album · " + Object.entries(a.filters).map(([k, v]) => `${k}: ${v}`).join(", ") + " · " : "") + `${fmt(a.photo_count)} photos` + (a.new_count ? ` · ${fmt(a.new_count)} new` : "");
     body.append(title, sub); b.append(img, body);
-    b.onclick = () => goPhotos({ album: a.id, albumTitle: a.title });
+    b.onclick = () => { if (a.kind === "smart") api("/api/albums/seen", { id: a.id }).catch(() => {}); goPhotos({ album: a.id, albumTitle: a.title }); };
     title.onclick = async ev => { ev.stopPropagation(); const n = prompt("Album name:", a.title); if (n && n.trim()) { await api("/api/albums/rename", { id: a.id, title: n }).catch(e => toast(e.message)); loadAlbums(); } };
     const mk = (label, fn, cls) => { const x = document.createElement("button"); x.className = "btn" + (cls ? " " + cls : ""); x.textContent = label; x.style.margin = "0 14px 12px"; x.onclick = ev => { ev.stopPropagation(); fn(); }; return x; };
     const row = document.createElement("div"); row.className = "row";
     row.append(mk("▶ Replay", () => openReplay({ album: a.id }, a.title), "primary"), mk("↗ Share", () => openShare({ album: a.id }, a.title)),
       mk("📖 Book", () => downloadBook("album", a.id)));
     if (a.kind === "manual") row.append(mk("🔍 Find more", () => openAlbumMore(a)));
+    if (a.kind === "smart") { const w = mk(a.watch ? "🔔 Watching" : "🔕 Not watching", async () => { await api("/api/albums/watch", { id: a.id, watch: !a.watch }).catch(e => toast(e.message)); loadAlbums(); }); w.title = a.watch ? "The inbox tells you when new photos match this search. Click to stop." : "Click to be told in the inbox when new photos match this search"; row.append(w); }
     row.append(
       mk("Delete", async () => { if (confirm(`Delete the album "${a.title}"? The photos stay in your library.`)) { await api("/api/albums/delete", { id: a.id }).catch(e => toast(e.message)); loadAlbums(); } }));
     b.append(row); return b;

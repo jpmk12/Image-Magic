@@ -41,3 +41,29 @@ def test_manual_and_smart_albums(library):  # noqa: F811
     assert f.name == "Best-of-us-album-book.pdf"
     albums.delete(conn, a)
     assert albums.get(conn, a) is None and conn.execute("SELECT COUNT(*) FROM album_items WHERE album_id = ?", (a,)).fetchone()[0] == 0
+
+
+def test_watched_smart_album_reports_new_matches(library):  # noqa: F811
+    """A smart album knows what came in since you last looked; the inbox turns that into one card."""
+    from image_magic import inbox
+    conn, lib = library
+    s = albums.create(conn, "Jordan", kind="smart", filters={"country": "JO"})
+    assert albums.new_matches(conn) == []                       # creation counts as a first look
+    home = [r[0] for r in conn.execute("SELECT id FROM assets WHERE path LIKE 'home/%' ORDER BY id DESC LIMIT 2")]
+    conn.execute("UPDATE assets SET country_code = 'JO', country = 'Jordan' WHERE id IN (?, ?)", home)
+    conn.commit()
+    nm = albums.new_matches(conn)
+    assert len(nm) == 1 and sorted(nm[0]["ids"]) == sorted(home) and nm[0]["total"] == 14
+    assert [a["new_count"] for a in albums.listing(conn) if a["id"] == s] == [2]
+    cards = [c for c in inbox.suggestions(conn, "k", lib, lib / "originals") if c["kind"] == "watch"]
+    assert len(cards) == 1 and cards[0]["title"] == "2 new photos match “Jordan”" and cards[0]["action"]["album"] == s
+    inbox.apply(conn, lib, lib / "originals", cards[0], rebuild=False)
+    assert albums.new_matches(conn) == []
+    assert inbox.summary_of(cards[0]).startswith("Opening the 2")
+    # stop watching: no more cards, even with new matches
+    albums.set_watch(conn, s, False)
+    conn.execute("UPDATE assets SET country_code = 'JO', country = 'Jordan' WHERE id = (SELECT MAX(id) FROM assets WHERE country_code IS NULL OR country_code != 'JO')")
+    conn.commit()
+    assert albums.new_matches(conn) == []
+    albums.set_watch(conn, s, True)
+    assert albums.new_matches(conn) == []                       # watching again starts from now

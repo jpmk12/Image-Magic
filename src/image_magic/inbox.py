@@ -73,6 +73,22 @@ def _now() -> str:
 
 # ---- suggestion sources ---------------------------------------------------------
 
+def _watched(conn) -> list[dict]:
+    """New photos that match a smart album you are watching."""
+    from . import albums
+    out = []
+    try:
+        for w in albums.new_matches(conn):
+            n = len(w["ids"])
+            out.append({"key": _key("watch", w["ids"], str(w["album"])), "kind": "watch", "conf": 0.9, "ids": w["ids"], "album": w["album"],
+                        "title": f"{n} new photo{'s match' if n != 1 else ' matches'} “{w['title']}”",
+                        "why": f"The album now holds {w['total']}. It updates itself; this is just so you notice.",
+                        "yes": "Show me", "alt": "Stop watching", "action": {"do": "album_seen", "album": w["album"], "ids": w["ids"], "title": w["title"]}})
+    except Exception:
+        pass
+    return out
+
+
 def _trip_additions(conn, db_key) -> list[dict]:
     from . import curate
     out = []
@@ -248,7 +264,7 @@ def _clutter(conn, library, originals) -> list[dict]:
 def suggestions(conn, db_key: str, library, originals) -> list[dict]:
     ensure_schema(conn)
     decided = {r[0] for r in conn.execute("SELECT key FROM inbox_decisions")}
-    cards = _trip_additions(conn, db_key) + _new_trips(conn) + _face_names(conn) + _locations(conn) + _trip_merges(conn) + _clutter(conn, library, originals) + _album_ideas(conn, db_key)
+    cards = _watched(conn) + _trip_additions(conn, db_key) + _new_trips(conn) + _face_names(conn) + _locations(conn) + _trip_merges(conn) + _clutter(conn, library, originals) + _album_ideas(conn, db_key)
     from . import learning
     out = []
     for c in cards:
@@ -315,6 +331,7 @@ def summary_of(card: dict) -> str:
     n = len(a.get("ids") or a.get("points") or card.get("ids") or [])
     return {"trip_add": f"{n} photos added to the trip", "trip_create": f"New trip made with {n} photos" + (f": {card['made_title']}" if card.get("made_title") else ""),
             "album_create": f"Album made with {n} photos" + (f": {card['made_title']}" if card.get("made_title") else ""),
+            "album_seen": f"Opening the {n} new photos",
             "face_merge": "Face group merged", "face_name": "Person named",
             "location": f"{n} photos given a location", "trip_merge": "Trips merged", "trash": f"{n} photos moved to the trash"}.get(a.get("do"), "Done")
 
@@ -350,6 +367,10 @@ def apply(conn, library, originals, card: dict, decision: str = "accepted", name
         r = curate.create_trip(conn, ids, None, place=name)
         card["made_title"] = r["title"]
         undo = {"do": "trip_uncreate", "before": r["before"], "trip": r["trip"], "located": r["located"]}
+    elif a.get("do") == "album_seen":
+        from . import albums
+        albums.mark_seen(conn, int(a["album"]))
+        undo = None
     elif a.get("do") == "album_create":
         from . import albums
         ids = [int(i) for i in a["ids"]]
@@ -416,6 +437,9 @@ def skip(conn, card: dict) -> None:
         albumideas.reject(conn, a["idea"]["kind"], a["idea"]["ref"])
     if a.get("do") == "trip_create":
         reject_for_trip(conn, 0, a.get("ids") or [])
+    if a.get("do") == "album_seen":
+        from . import albums
+        albums.mark_seen(conn, int(a["album"]))         # skipped = seen, without opening
     if a.get("do") == "face_merge" and a.get("age_join") is not None:
         from . import ages
         ages.decline(conn, int(a["from"]), int(a["into"]), float(a["age_join"]))

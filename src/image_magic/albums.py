@@ -33,9 +33,68 @@ CREATE TABLE IF NOT EXISTS album_items (
 """
 
 
+WATCH_COLUMNS = {"watch": "INTEGER NOT NULL DEFAULT 1"}
+SEEN_SCHEMA = """
+CREATE TABLE IF NOT EXISTS album_seen (
+    album_id  INTEGER NOT NULL,
+    asset_id  INTEGER NOT NULL,
+    PRIMARY KEY (album_id, asset_id)
+);
+"""
+
+
 def ensure_schema(conn: sqlite3.Connection) -> None:
-    from .catalog import run_script
+    from .catalog import run_script, _missing, _add_columns
     run_script(conn, SCHEMA)
+    run_script(conn, SEEN_SCHEMA)
+    if _missing(conn, "albums", WATCH_COLUMNS):
+        _add_columns(conn, "albums", WATCH_COLUMNS)
+        conn.commit()
+        for r in conn.execute("SELECT id FROM albums WHERE kind = 'smart'").fetchall():
+            mark_seen(conn, r["id"])          # existing albums start from now, not with everything "new"
+
+
+def _match_ids(conn: sqlite3.Connection, album_id: int) -> set[int]:
+    from . import browse
+    params = params_for(conn, album_id)
+    if params.get("q"):           # a text query needs the search engine; the filtered base is what we can watch
+        params = {k: v for k, v in params.items() if k != "q"}
+    try:
+        return set(browse.ids(conn, params))
+    except Exception:
+        return set()
+
+
+def _seen(conn: sqlite3.Connection, album_id: int) -> set[int]:
+    return {r[0] for r in conn.execute("SELECT asset_id FROM album_seen WHERE album_id = ?", (album_id,))}
+
+
+def new_matches(conn: sqlite3.Connection) -> list[dict]:
+    """Smart albums being watched, with the photos that matched since you last looked at them:
+    new imports, and older photos that only now match (a location or a name you just set)."""
+    ensure_schema(conn)
+    out = []
+    for r in conn.execute("SELECT id, title FROM albums WHERE kind = 'smart' AND watch = 1").fetchall():
+        ids = _match_ids(conn, r["id"])
+        new = sorted(ids - _seen(conn, r["id"]))
+        if new:
+            out.append({"album": r["id"], "title": r["title"], "ids": new, "total": len(ids)})
+    return out
+
+
+def mark_seen(conn: sqlite3.Connection, album_id: int) -> None:
+    """You looked at the album: everything in it now counts as seen."""
+    run = conn.executemany
+    run("INSERT OR IGNORE INTO album_seen (album_id, asset_id) VALUES (?, ?)", [(album_id, i) for i in _match_ids(conn, album_id)])
+    conn.commit()
+
+
+def set_watch(conn: sqlite3.Connection, album_id: int, watch: bool) -> None:
+    ensure_schema(conn)
+    conn.execute("UPDATE albums SET watch = ? WHERE id = ?", (1 if watch else 0, album_id))
+    if watch:
+        mark_seen(conn, album_id)
+    conn.commit()
 
 
 def _now() -> str:
@@ -57,12 +116,15 @@ def create(conn: sqlite3.Connection, title: str, kind: str = "manual", filters: 
     f = clean_filters(filters or {}) if kind == "smart" else None
     if kind == "smart" and not f:
         raise ValueError("A smart album needs at least one filter")
+    ensure_schema(conn)
     cur = conn.execute("INSERT INTO albums (title, kind, filters, created) VALUES (?, ?, ?, ?)",
                        (title, kind, json.dumps(f) if f else None, _now()))
     aid = cur.lastrowid
     if ids:
         add(conn, aid, ids)
     conn.commit()
+    if kind == "smart":
+        mark_seen(conn, aid)          # what is there now is known; the inbox tells you about what comes later
     return aid
 
 
@@ -107,6 +169,7 @@ def set_cover(conn: sqlite3.Connection, album_id: int, asset_id: int | None) -> 
 def delete(conn: sqlite3.Connection, album_id: int) -> None:
     ensure_schema(conn)
     conn.execute("DELETE FROM album_items WHERE album_id = ?", (album_id,))
+    conn.execute("DELETE FROM album_seen WHERE album_id = ?", (album_id,))
     conn.execute("DELETE FROM albums WHERE id = ?", (album_id,))
     conn.commit()
 
@@ -142,10 +205,11 @@ def listing(conn: sqlite3.Connection) -> list[dict]:
             params = params_for(conn, r["id"])
             if params.get("q"):           # a text query needs the search engine; count the filtered base instead
                 params = {k: v for k, v in params.items() if k != "q"}
-            ids = browse.ids(conn, params)
+            ids = set(browse.ids(conn, params))
         except Exception:
             ids = set()
         d["photo_count"] = len(ids)
+        d["new_count"] = len(ids - _seen(conn, r["id"])) if r["kind"] == "smart" and r["watch"] else 0
         if not d["cover_id"] or d["cover_id"] not in ids:
             best = quality.best_of(conn, f"a.id IN ({','.join('?' * len(ids))})", list(ids), 1) if ids and len(ids) <= 900 else []
             if not best and ids:

@@ -1163,6 +1163,10 @@ def make_handler(app: App):
                             albums.set_cover(conn, int(data["id"]), int(data["asset"]) if data.get("asset") else None)
                         elif action == "delete":
                             albums.delete(conn, int(data["id"]))
+                        elif action == "seen":
+                            albums.mark_seen(conn, int(data["id"]))
+                        elif action == "watch":
+                            albums.set_watch(conn, int(data["id"]), bool(data.get("watch", True)))
                         else:
                             return self._json(404, {"error": "not found"})
                         return self._json(200, {"ok": True})

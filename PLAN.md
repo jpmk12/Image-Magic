@@ -368,6 +368,10 @@ Service features (flying log, squadron yearbook) slot into S2 (log) and S9 (year
   pages for index/chapters/trips/events/albums (+ years with everything), stories and
   milestones inline, optional voice notes; `archive` job with progress; Home panel.
 - Phase 6 complete.
+- **Saved searches that watch** (v0.71.0): `albums.watch` column + `album_seen(album_id, asset_id)`;
+  `new_matches` (matches minus seen, watched smart albums), `mark_seen`, `set_watch`; listing adds
+  `new_count`. Inbox kind `watch` (`_watched`, action `album_seen`; accept and skip both mark seen,
+  "Stop watching" flips the switch). POST `/api/albums/seen|watch`.
 - **Ask with retrieval** (v0.70.0): `ask.py` tools `find` (query.parse → find_photos/_items;
   returns understood chips, picture-search words, total, sample) and `list_events` (year, kind,
   person); `search_photos` filters gain `people`/`together`, `place` (stays), `event_kind`.

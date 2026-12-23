@@ -387,6 +387,11 @@ program only. Your photos and settings are kept.
   for good; **Look again** searches for new ones. You can also name a spot yourself from the
   location picker's map pin (★ Save the pin as a named place). Photos keep their own GPS; the
   place is a label on top.
+- **Saved searches that watch:** "Save & watch" on the Photos tab keeps any search as a smart
+  album, and from then on the curator inbox tells you when new photos match it ("3 new photos
+  match ‘Emma at the beach’"), whether they were just imported or an older photo only now got the
+  location or name that makes it match. "Show me" opens just the new ones; opening the album
+  marks everything seen; each album has a 🔔 Watching switch.
 - **Ask knows the search:** "Ask" now has the same understanding as the search box. Ask it "the
   kids at grandma's last summer", "Emma's 5th birthday" or "hikes with Jack" and it finds the
   photos through the search parser (people, groups, named places, towns, trips, dates, kinds of
