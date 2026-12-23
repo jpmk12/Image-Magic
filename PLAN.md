@@ -368,6 +368,15 @@ Service features (flying log, squadron yearbook) slot into S2 (log) and S9 (year
   pages for index/chapters/trips/events/albums (+ years with everything), stories and
   milestones inline, optional voice notes; `archive` job with progress; Home panel.
 - Phase 6 complete.
+- **Name hints + photographer** (v0.73.0): `namehints.hints` (texts: assets.title, non-generic
+  file stems, descriptions.text, manual album titles, locked event titles; capitalised words minus
+  STOP and place words; per unnamed group ≥2 photos, share ≥0.15, lift ≥3; `same_as` when the name
+  is a known person) surfaced via `faces.people` (`hint`) and inbox people cards (`hint`, merge
+  card). `photographer`: `camera_owners(camera, person_id, auto, conf)`; `refresh` guesses the owner
+  of each camera with ≥20 photos as the named person with the lowest in-camera/overall appearance
+  ratio (≤0.3, overall ≥8%); `set_owner`/`forget`; `cameras`, `taken_by` (contributor first).
+  Browse filter `by`; datewords "taken by X", "X took", "photos I took" (role me). Routes
+  `/api/cameras`, POST `/api/cameras/owner`; People tab Cameras panel; viewer "Taken by".
 - **Forgotten + Wander** (v0.72.0): `views(asset_id, n, last)` recorded by `/media/view` (not
   `&pre=1` preloads); `memories.forgotten_where/forgotten` (good = quality ≥ 60 or named person or
   favourite; round-robin across years), browse filter `forgotten`; `memories.wander(from, avoid)`

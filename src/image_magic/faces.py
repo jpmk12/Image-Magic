@@ -596,7 +596,17 @@ def people(conn: sqlite3.Connection, include_hidden: bool = False) -> list[dict]
                      WHERE f.person_id = p.id AND a.missing = 0) AS photo_count
             FROM persons p {'' if include_hidden else 'WHERE p.hidden = 0'}
             ORDER BY p.name IS NULL, p.name, photo_count DESC""").fetchall()
-    return [dict(r) for r in rows]
+    out = [dict(r) for r in rows]
+    if any(p["name"] is None for p in out):
+        from . import namehints
+        try:
+            h = namehints.hints(conn)
+        except sqlite3.Error:
+            h = {}
+        for p in out:
+            if p["id"] in h:
+                p["hint"] = h[p["id"]]
+    return out
 
 
 def rename_person(conn: sqlite3.Connection, pid: int, name: str | None) -> None:

@@ -871,6 +871,11 @@
       <button class="btn" id="psel-done">Done</button>
     </div>
     <p class="muted" id="people-empty" style="display:none">No people yet. Turn on <b>People</b> from the Home tab.</p>
+    <div class="panel" id="cams-panel" style="margin-top:16px">
+      <h2 style="margin:0 0 6px">Cameras and who holds them</h2>
+      <p class="muted small">Each camera or phone in the library, with the person who probably took its photos: the one who is hardly ever in them. Set it yourself where the guess is wrong; then "photos Sarah took" and "photos I took" work in search.</p>
+      <div id="cams"></div>
+    </div>
     <div class="panel" id="ptime-panel" style="margin-top:16px">
       <h2 style="margin:0 0 6px">People over time</h2>
       <p class="muted small">Who was in your life when. Each cell is one year; darker means more photos. Click a cell to see them that year.</p>
@@ -1722,7 +1727,7 @@ async function loadInbox() {
   $("#inbox-foot").textContent = foot.join(" · ");
 }
 async function acceptCard(c, only, faces) {
-  let name; if (c.action.do === "face_name") { name = prompt("Who is this?"); if (!name) return; }
+  let name; if (c.action.do === "face_name") { name = c.hint ? (confirm(`Name this person “${c.hint}”? (Cancel to type another name)`) ? c.hint : prompt("Who is this?", c.hint)) : prompt("Who is this?"); if (!name) return; }
   if (c.action.do === "album_create") { name = prompt("Name for the album:", c.action.title || ""); if (name === null) return; }
   if (c.action.do === "trip_create") { name = prompt("Where was this trip? A town or country (e.g. Petra, Jordan) names the trip and places its photos; leave blank to decide later.", (c.action.words || [])[0] || ""); if (name === null) return; }
   try {
@@ -1971,8 +1976,27 @@ async function makeGroupFromSelection() {
 }
 $("#psel-group").onclick = makeGroupFromSelection;
 $("#people-group-new").onclick = () => { if (!psel.on) setPeopleSelect(true); toast("Tick the people, then click Make a group in the bar below."); };
+async function loadCameras() {
+  const cams = await api("/api/cameras").catch(() => []); const box = $("#cams"); box.replaceChildren();
+  if (!cams.length) { box.textContent = "No camera information in the photos yet."; return; }
+  const named = (peopleCache || []).filter(p => p.name);
+  for (const c of cams) {
+    const row = document.createElement("div"); row.className = "row"; row.style.margin = "4px 0";
+    const t = document.createElement("span"); t.style.minWidth = "260px"; t.textContent = `${c.camera} · ${fmt(c.photos)} photos${c.years ? " · " + c.years : ""}`;
+    const sel = document.createElement("select"); sel.append(new Option("Nobody / unknown", ""));
+    for (const p of named) sel.append(new Option(p.name, p.id));
+    sel.value = c.owner ? String(c.owner.id) : "";
+    sel.onchange = async () => { await api("/api/cameras/owner", { camera: c.camera, person: sel.value ? Number(sel.value) : null }).catch(e => toast(e.message)); loadCameras(); };
+    const note = document.createElement("span"); note.className = "small muted";
+    note.textContent = c.owner ? (c.auto ? `guess · ${Math.round((c.conf || 0) * 100)}% sure` : "set by you") : (c.auto ? "no guess yet" : "set by you");
+    row.append(t, sel, note);
+    if (c.owner) { const open = document.createElement("button"); open.className = "btn small"; open.textContent = "Their photos"; open.onclick = () => goPhotos({ by: c.owner.id, eventTitle: "Taken by " + c.owner.name }); row.append(open); }
+    if (!c.auto) { const f = document.createElement("button"); f.className = "btn small"; f.textContent = "Guess again"; f.onclick = async () => { await api("/api/cameras/owner", { camera: c.camera, forget: true }).catch(e => toast(e.message)); loadCameras(); }; row.append(f); }
+    box.append(row);
+  }
+}
 async function loadPeople() {
-  loadPeopleTime(); loadGroups();
+  loadPeopleTime(); loadGroups(); setTimeout(loadCameras, 0);
   const hidden = $("#people-hidden").checked ? "?hidden=1" : "";
   const list = await api("/api/people" + hidden).catch(e => { toast(e.message); return []; });
   peopleCache = list;
@@ -1989,6 +2013,16 @@ async function loadPeople() {
     n.textContent = p.name || "Who is this?"; n.title = "Click to name";
     n.onclick = ev => psel.on ? pickPerson(idx, ev) : renamePerson(p);
     card.append(pk);
+    if (!p.name && p.hint) {
+      const h = document.createElement("button"); h.className = "btn small"; h.style.cssText = "margin:2px 0 4px;border-color:var(--accent);color:var(--accent)";
+      h.textContent = p.hint.same_as ? `Same as ${p.hint.name}?` : `Maybe ${p.hint.name}?`;
+      h.title = `“${p.hint.name}” is written on ${p.hint.photos} of their ${p.hint.of} photos (e.g. “${p.hint.sample}”). Click to ${p.hint.same_as ? "merge into " + p.hint.name : "use that name"}.`;
+      h.onclick = async ev => { ev.stopPropagation();
+        if (p.hint.same_as) { if (!confirm(`Merge this group into ${p.hint.name}?`)) return; await api("/api/people/merge", { from: p.id, into: p.hint.same_as }).catch(e => toast(e.message)); }
+        else await api("/api/people/rename", { id: p.id, name: p.hint.name }).catch(e => toast(e.message));
+        loadPeople(); };
+      card.hint = h;
+    }
     const c = document.createElement("div"); c.className = "c"; c.textContent = fmt(p.photo_count) + " photos";
     const acts = document.createElement("div"); acts.className = "acts";
     const grow = document.createElement("button"); grow.textContent = "Growing up"; grow.title = "Time-lapse of their face over the years, GIF and book";
@@ -2010,6 +2044,7 @@ async function loadPeople() {
     hide.onclick = () => api("/api/people/hide", { id: p.id, hidden: !p.hidden }).then(loadPeople).catch(e => toast(e.message));
     acts.append(same, hide);
     card.append(img, n, c, acts);
+    if (card.hint) n.after(card.hint);
     return card;
   }));
 }
@@ -2284,8 +2319,8 @@ function fillCities() {
   fci.value = grid.filters.city || "";
 }
 
-const FILTER_KEYS = ["q", "year", "country", "city", "trip", "kind", "person", "month", "day", "chapter", "event", "best", "burst", "flying", "contributor", "favorite", "loose", "album", "person2", "ids", "stay", "people", "together", "without", "only", "nobody", "min_people", "orient", "screenshot", "camera", "nolocation", "like", "ekind", "series", "forgotten"];
-const EXTRA_LABELS = { forgotten: () => "forgotten photos", ekind: v => (EVENT_KINDS[v] ? EVENT_KINDS[v].icon + " " + EVENT_KINDS[v].name.toLowerCase() + "s" : v), orient: v => v, screenshot: () => "screenshots", camera: v => "camera: " + v, nolocation: () => "no location", min_people: v => v + "+ people", only: () => "nobody else", nobody: () => "nobody in it", without: () => "without…", together: () => "together", like: () => "look-alikes" };
+const FILTER_KEYS = ["q", "year", "country", "city", "trip", "kind", "person", "month", "day", "chapter", "event", "best", "burst", "flying", "contributor", "favorite", "loose", "album", "person2", "ids", "stay", "people", "together", "without", "only", "nobody", "min_people", "orient", "screenshot", "camera", "nolocation", "like", "ekind", "series", "forgotten", "by"];
+const EXTRA_LABELS = { forgotten: () => "forgotten photos", by: () => "taken by…", ekind: v => (EVENT_KINDS[v] ? EVENT_KINDS[v].icon + " " + EVENT_KINDS[v].name.toLowerCase() + "s" : v), orient: v => v, screenshot: () => "screenshots", camera: v => "camera: " + v, nolocation: () => "no location", min_people: v => v + "+ people", only: () => "nobody else", nobody: () => "nobody in it", without: () => "without…", together: () => "together", like: () => "look-alikes" };
 function renderQueryChips(res) {
   const box = $("#q-chips"); box.replaceChildren();
   const chips = (res && res.chips) || [];
@@ -2350,7 +2385,7 @@ function setFilters(f) {
   $("#f-q").value = f.q || ""; $("#f-q-clear").classList.toggle("hidden", !f.q);
   fillCities();
   const chip = $("#f-trip");
-  const label = f.forgotten ? "Forgotten photos" : f.series ? "Series: " + (f.eventTitle || "") : f.like ? `Photos like the ${f.like.split(",").length} you picked` : f.stay ? "Place: " + (f.stayTitle || "") : f.people || f.together ? "People: " + (f.peopleTitle || "") : f.trip ? "Trip: " + (f.tripTitle || "") : f.person ? "Person: " + (f.personName || "")
+  const label = f.by ? (f.eventTitle || "Taken by…") : f.forgotten ? "Forgotten photos" : f.series ? "Series: " + (f.eventTitle || "") : f.like ? `Photos like the ${f.like.split(",").length} you picked` : f.stay ? "Place: " + (f.stayTitle || "") : f.people || f.together ? "People: " + (f.peopleTitle || "") : f.trip ? "Trip: " + (f.tripTitle || "") : f.person ? "Person: " + (f.personName || "")
     : f.chapter ? "Chapter: " + (f.chapterTitle || "") : f.event ? "Event: " + (f.eventTitle || "") : f.burst ? (f.burstTitle || "Burst") : f.flying ? (f.eventTitle || f.monthTitle || "Aircraft") : f.contributor ? (f.eventTitle || "Added by " + f.contributor) : f.album ? "Album: " + (f.albumTitle || "") : f.ids ? (f.eventTitle || "Suggested photos")
     : (f.month || f.day) ? (f.monthTitle || f.month || f.day) : "";
   chip.classList.toggle("hidden", !label);
@@ -2631,6 +2666,8 @@ async function openLightbox(i, items) {
         q.burst_size > 1 ? () => { closeLightbox(); showTab("photos"); setFilters({ burst: q.burst_id, burstTitle: `Burst of ${q.burst_size}` }); } : null);
     }
     if (d.contributor) add("Added by", d.contributor, () => { closeLightbox(); goPhotos({ contributor: d.contributor, eventTitle: "Added by " + d.contributor }); });
+    if (d.taken_by && d.taken_by.person_id) add("Taken by", `${d.taken_by.name}${d.taken_by.how === "guess" ? " (a guess from the camera; set it on the People tab)" : d.taken_by.how === "phone" ? " (their phone)" : ""}`,
+      () => { closeLightbox(); goPhotos({ by: d.taken_by.person_id, eventTitle: "Taken by " + d.taken_by.name }); });
     add("Camera", [d.camera_make, d.camera_model].filter(Boolean).join(" "));
     add("Size", d.width ? `${d.width} × ${d.height} · ${bytes(d.size)}` : bytes(d.size));
     add("File", d.path);

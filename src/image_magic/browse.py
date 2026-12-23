@@ -15,6 +15,9 @@ def expand(conn: sqlite3.Connection, params: dict) -> dict:
     if params.get("forgotten"):
         from . import memories
         memories.ensure_views(conn)           # the filter reads the views table; make sure it exists
+    if params.get("by"):
+        from . import photographer
+        photographer.ensure_schema(conn)
     if params.get("holiday"):
         from . import holidays
         spans = holidays.spans(conn, str(params["holiday"]))
@@ -97,6 +100,11 @@ def _filters(params: dict, alias: str = "") -> tuple[str, list]:
     if params.get("forgotten"):
         from . import memories
         where.append(f"{a}id IN (SELECT id FROM assets WHERE {memories.forgotten_where()})")
+    if params.get("by"):               # taken by this person: from their paired phone, or with a camera that is theirs
+        pid = int(params["by"])
+        where.append(f"({a}contributor IN (SELECT name FROM persons WHERE id = ?) OR "
+                     f"TRIM(COALESCE({a}camera_make, '') || ' ' || COALESCE({a}camera_model, '')) IN (SELECT camera FROM camera_owners WHERE person_id = ?))")
+        args += [pid, pid]
     if params.get("person"):
         where.append(f"{a}id IN (SELECT asset_id FROM faces WHERE person_id = ?)")
         args.append(int(params["person"]))

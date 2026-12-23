@@ -387,6 +387,16 @@ program only. Your photos and settings are kept.
   for good; **Look again** searches for new ones. You can also name a spot yourself from the
   location picker's map pin (★ Save the pin as a named place). Photos keep their own GPS; the
   place is a label on top.
+- **Name hints:** when a first name keeps appearing in the captions you typed, the text readable
+  in the picture (a birthday banner), a hand-picked album title or an event title around an
+  unnamed face group, and rarely elsewhere, the People tab shows "Maybe Emma?" on that group
+  and the inbox's "Who is this?" card defaults to it. If Emma is already a person, it becomes
+  "Same as Emma?" and merges instead.
+- **Who took the photo:** every camera and phone in the library is listed on the People tab with
+  the person who probably held it: the family member who is almost never in its photos while
+  being in plenty of others. Correct it where the guess is wrong. The viewer shows "Taken by",
+  and "photos Sarah took" or "photos I took" (once someone has the Me relationship) work in
+  search. Photos added from a paired phone are credited to that person outright.
 - **Forgotten photos and Wander:** Memories now opens with the good photos you have never looked
   at (at least a year old, never opened full-size, not hearted, in no album), a few from every
   year, with "Open them all" as a search. Wander takes you one hop at a time: the same person

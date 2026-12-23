@@ -258,7 +258,7 @@ def find_photos(conn, settings, q: dict) -> list[tuple[int, float]]:
     text = (q.get("q") or text).strip()[:200]
     has_filters = any(q.get(k) for k in ("year", "country", "city", "trip", "kind", "person", "person2", "month", "day", "chapter", "event", "best",
                                          "favorite", "flying", "contributor", "_album_items", "from", "to", "days", "birthday_md", "stay",
-                                         "people", "together", "without", "only", "nobody", "min_people", "orient", "screenshot", "camera", "nolocation", "ekind", "series", "forgotten"))
+                                         "people", "together", "without", "only", "nobody", "min_people", "orient", "screenshot", "camera", "nolocation", "ekind", "series", "forgotten", "by"))
     allowed = None
     if has_filters:
         allowed = browse.ids(conn, q)
@@ -414,7 +414,7 @@ def make_handler(app: App):
                     return self._json(200, app.jobs.log_since(since))
                 if path.startswith(("/api/photos", "/api/photo/", "/api/facets", "/api/trips", "/api/replay",
                                     "/api/map", "/api/people", "/api/timeline", "/api/story", "/api/memories",
-                                    "/api/shuffle", "/api/forgotten", "/api/wander", "/api/similar/", "/api/review", "/api/context/", "/api/curate/", "/api/events", "/api/home", "/api/voice/", "/api/compare/", "/api/flying", "/api/book", "/api/review-queue", "/api/family", "/api/cleanup", "/api/albums", "/api/places/", "/api/daily", "/api/ids", "/api/inbox", "/api/bursts", "/api/trash", "/api/holidays", "/api/learning", "/api/gifts", "/api/stays", "/media/")):
+                                    "/api/shuffle", "/api/forgotten", "/api/wander", "/api/cameras", "/api/similar/", "/api/review", "/api/context/", "/api/curate/", "/api/events", "/api/home", "/api/voice/", "/api/compare/", "/api/flying", "/api/book", "/api/review-queue", "/api/family", "/api/cleanup", "/api/albums", "/api/places/", "/api/daily", "/api/ids", "/api/inbox", "/api/bursts", "/api/trash", "/api/holidays", "/api/learning", "/api/gifts", "/api/stays", "/media/")):
                     return self._browse(path, self._query())
             except Exception as e:
                 return self._json(500, {"error": str(e)})
@@ -567,6 +567,9 @@ def make_handler(app: App):
                 if path == "/api/people":
                     from . import faces
                     return self._json(200, faces.people(conn, include_hidden=q.get("hidden") == "1"))
+                if path == "/api/cameras":
+                    from . import photographer
+                    return self._json(200, app.cached("cameras", conn, lambda: photographer.cameras(conn), ttl=600))
                 if path == "/api/people/groups":
                     from . import relations
                     return self._json(200, {"groups": relations.groups(conn), "roles": relations.ROLES})
@@ -643,6 +646,8 @@ def make_handler(app: App):
                 if kind == "/api/photo":
                     d = browse.photo_detail(conn, asset_id)
                     if d:
+                        from . import photographer
+                        d["taken_by"] = photographer.taken_by(conn, d)
                         from . import describe, faces
                         d["faces"] = faces.faces_in_photo(conn, asset_id)
                         d["description"] = describe.for_photo(conn, asset_id)
@@ -1062,7 +1067,7 @@ def make_handler(app: App):
                     try:
                         filters = {k: v for k, v in dict(data.get("filters") or {}).items() if k in
                                    ("trip", "chapter", "person", "year", "month", "day", "country", "city", "q", "event", "best", "flying", "album", "favorite", "loose", "stay",
-                                    "people", "together", "without", "only", "nobody", "min_people", "orient", "screenshot", "camera", "nolocation", "like", "ekind", "series", "forgotten")}
+                                    "people", "together", "without", "only", "nobody", "min_people", "orient", "screenshot", "camera", "nolocation", "like", "ekind", "series", "forgotten", "by")}
                         if path.endswith("check"):
                             return self._json(200, share.check(conn, filters))
                         folder = share.export(conn, settings.originals, settings.library, filters,
@@ -1179,6 +1184,18 @@ def make_handler(app: App):
                             albums.set_watch(conn, int(data["id"]), bool(data.get("watch", True)))
                         else:
                             return self._json(404, {"error": "not found"})
+                        return self._json(200, {"ok": True})
+                    finally:
+                        conn.close()
+                if path == "/api/cameras/owner":
+                    from . import photographer
+                    settings, conn = app.db()
+                    try:
+                        if data.get("forget"):
+                            photographer.forget(conn, str(data.get("camera") or ""))
+                        else:
+                            photographer.set_owner(conn, str(data.get("camera") or ""), int(data["person"]) if data.get("person") else None)
+                        app._query_cache.clear()
                         return self._json(200, {"ok": True})
                     finally:
                         conn.close()

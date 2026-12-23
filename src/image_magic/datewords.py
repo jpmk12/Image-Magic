@@ -88,6 +88,22 @@ def parse(conn: sqlite3.Connection, text: str, today: date | None = None) -> dic
         people = {}
     found = []
     without = []
+    # who took the photo: "taken by sarah", "photos i took", "shot by me"
+    me = None
+    try:
+        me = conn.execute("SELECT id, name FROM persons WHERE role = 'me' AND name IS NOT NULL LIMIT 1").fetchone()
+    except sqlite3.OperationalError:
+        me = None
+    for name in sorted(people, key=len, reverse=True):
+        if name and (take(rf"\b(?:taken|shot|photographed|made|snapped) by\s+{re.escape(name)}\b")
+                     or take(rf"\b(?:(?:photos?|pictures?|pics|shots?|ones?|videos?)\s+(?:that\s+)?)?{re.escape(name)}\s+(?:took|shot|snapped)\b")):
+            out["by"] = people[name]["id"]
+            label.append("taken by " + people[name]["name"])
+            break
+    if "by" not in out and take(r"\b(?:(?:photos?|pictures?|pics|shots?|ones?|videos?)\s+(?:that\s+)?i\s+(?:took|shot|made)|taken by me|shot by me|i took|my own (?:photos?|shots?))\b"):
+        if me:
+            out["by"] = me["id"]
+            label.append("taken by me")
     for name in sorted(people, key=len, reverse=True):
         if name and take(rf"\b(?:without|not with|except|but not|minus)\s+{re.escape(name)}\b"):
             without.append(people[name])

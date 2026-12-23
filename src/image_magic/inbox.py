@@ -158,9 +158,14 @@ def _face_names(conn) -> list[dict]:
         named = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM persons WHERE name IS NOT NULL AND hidden = 0")}
         unnamed = conn.execute(
             """SELECT p.id, COUNT(DISTINCT f.asset_id) AS n FROM persons p JOIN faces f ON f.person_id = p.id
-               WHERE p.name IS NULL AND p.hidden = 0 GROUP BY p.id HAVING n >= 10 ORDER BY n DESC LIMIT 20""").fetchall()
+               WHERE p.name IS NULL AND p.hidden = 0 GROUP BY p.id HAVING n >= 3 ORDER BY n DESC LIMIT 40""").fetchall()
     except sqlite3.OperationalError:
         return out
+    from . import namehints
+    try:
+        hint = namehints.hints(conn)
+    except sqlite3.Error:
+        hint = {}
     for u in unnamed:
         rows = conn.execute("SELECT id, asset_id FROM faces WHERE person_id = ? ORDER BY score * MIN(size_px, 160) DESC LIMIT 400", (u["id"],)).fetchall()
         ids = sorted({r["asset_id"] for r in rows})
@@ -172,15 +177,24 @@ def _face_names(conn) -> list[dict]:
                     s_ = float(centres[pid] @ centres[u["id"]])
                     if s_ > sim:
                         best, sim = pid, s_
+        if u["n"] < 10 and u["id"] not in hint and (best is None or sim < 0.5):
+            continue
         if best is not None and sim >= 0.5:
             conf = round(min(0.95, 0.5 + (sim - 0.5) * 2.2), 2)
             out.append({"key": _key("face", ids, f"{u['id']}->{best}"), "kind": "people", "conf": conf, "ids": ids, "person_id": u["id"], "faces": face_ids, "into": best,
                         "title": f"This face group ({u['n']} photos) is probably {named[best]}", "why": f"Its signature is close to {named[best]}'s ({int(sim * 100)}%).",
                         "yes": f"It's {named[best]}", "alt": "Someone else…", "action": {"do": "face_merge", "from": u["id"], "into": best}})
-        elif u["n"] >= 25:
-            out.append({"key": _key("face", ids, str(u["id"])), "kind": "people", "conf": 0.5, "ids": ids, "person_id": u["id"], "faces": face_ids,
-                        "title": f"An unnamed person appears in {u['n']} photos", "why": "Naming them unlocks their story, searches and milestones.",
-                        "yes": "Name them…", "alt": "Hide this group", "action": {"do": "face_name", "person": u["id"]}})
+        elif u["id"] in hint and hint[u["id"]]["same_as"] and hint[u["id"]]["same_as"] in named:
+            h = hint[u["id"]]
+            out.append({"key": _key("face", ids, f"{u['id']}->{h['same_as']}"), "kind": "people", "conf": 0.6, "ids": ids, "person_id": u["id"], "faces": face_ids, "into": h["same_as"],
+                        "title": f"This face group ({u['n']} photos) may be {h['name']}", "why": f"“{h['name']}” is written on {h['photos']} of its photos (e.g. “{h['sample']}”), and {h['name']} is already a person here.",
+                        "yes": f"It's {h['name']}", "alt": "Someone else…", "action": {"do": "face_merge", "from": u["id"], "into": h["same_as"]}})
+        elif u["n"] >= 25 or u["id"] in hint:
+            h = hint.get(u["id"])
+            out.append({"key": _key("face", ids, str(u["id"]) + (":" + h["name"] if h else "")), "kind": "people", "conf": 0.65 if h else 0.5, "ids": ids, "person_id": u["id"], "faces": face_ids,
+                        "title": f"An unnamed person appears in {u['n']} photos" + (f"; the captions say “{h['name']}”" if h else ""),
+                        "why": (f"“{h['name']}” is on {h['photos']} of their {h['of']} photos (e.g. “{h['sample']}”) and rarely elsewhere." if h else "Naming them unlocks their story, searches and milestones."),
+                        "yes": f"It's {h['name']}" if h else "Name them…", "alt": "Hide this group", "hint": h["name"] if h else None, "action": {"do": "face_name", "person": u["id"]}})
     try:
         from . import ages
         seen = {c["person_id"] for c in out}
