@@ -121,7 +121,7 @@ def library_summary(conn: sqlite3.Connection) -> dict:
                    "AND taken_at IS NOT NULL GROUP BY year ORDER BY year"),
         "countries": q(f"SELECT country, COUNT(*) AS photos FROM assets WHERE {vis} AND country IS NOT NULL "
                        "GROUP BY country ORDER BY photos DESC LIMIT 30"),
-        "chapters": q("SELECT id, title, start_at, end_at, photo_count FROM chapters ORDER BY start_at"),
+        "chapters": q("SELECT id, title, start_at, end_at, photo_count, station AS duty_station FROM chapters ORDER BY start_at"),
         "trips": q("SELECT id, title, subtitle, start_at, end_at, photo_count FROM trips ORDER BY start_at"),
         "people": [{"id": p["id"], "name": p["name"], "photos": p["photo_count"], **({"who": relations.ROLES[p["role"]]} if p.get("role") in relations.ROLES else {})}
                    for p in faces.people(conn) if p["name"]],

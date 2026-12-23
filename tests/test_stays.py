@@ -90,3 +90,26 @@ def test_sameday_gap_filling(tmp_path):
     # a real location arriving later replaces the guess; removing the anchors clears it
     locations.set_manual(conn, [conn.execute("SELECT id FROM assets WHERE path = 'b.jpg'").fetchone()[0]], HOME[0], HOME[1], overwrite=True)
     assert conn.execute("SELECT location_source FROM assets WHERE path = 'b.jpg'").fetchone()[0] == "manual"
+
+
+def test_venue_named_from_captions(tmp_path):
+    """'A spot in …' becomes 'Zoo in …' when the captions there keep saying zoo; a name you set is never touched."""
+    from image_magic import describe, venues
+    conn, lib, orig = _lib(tmp_path)
+    stays.refresh(conn)
+    other = next(s for s in stays.listing(conn) if s["kind"] != "home")
+    assert other["name"].startswith("A spot in")
+    describe.ensure_schema(conn)
+    ids = [r[0] for r in conn.execute("SELECT id FROM assets WHERE stay_id = ? ORDER BY id", (other["id"],))]
+    for aid in ids[:5]:
+        conn.execute("INSERT INTO descriptions (asset_id, model, caption, keywords, created) VALUES (?, 'm', 'A child watches a giraffe at the zoo.', '[\"zoo\",\"giraffe\"]', 'now')", (aid,))
+    conn.execute("INSERT INTO descriptions (asset_id, model, caption, keywords, created) VALUES (?, 'm', 'Lunch at a picnic table.', '[\"picnic\"]', 'now')", (ids[5],))
+    conn.commit()
+    assert venues.guess(conn, ids) == ("zoo", "Zoo", 5)
+    assert stays.refresh(conn)["venues"] == 1
+    name = next(s for s in stays.listing(conn) if s["id"] == other["id"])["name"]
+    assert name.startswith("Zoo in ") and stays.search(conn, "zoo")[0]["stay"] == other["id"]
+    stays.rename(conn, other["id"], "Grandma's house", "family")
+    conn.execute("UPDATE stays SET kind = 'place' WHERE id = ?", (other["id"],)); conn.commit()
+    assert venues.refresh(conn) == 0
+    assert venues.guess(conn, ids[5:6]) is None                        # one photo is not enough

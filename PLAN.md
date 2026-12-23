@@ -368,6 +368,12 @@ Service features (flying log, squadron yearbook) slot into S2 (log) and S9 (year
   pages for index/chapters/trips/events/albums (+ years with everything), stories and
   milestones inline, optional voice notes; `archive` job with progress; Home panel.
 - Phase 6 complete.
+- **Venues + duty stations** (v0.74.0): `venues.VENUES` (kind → label, caption words),
+  `venues.guess(conn, ids)` (≥3 described photos, ≥30% share), `venues.refresh` renames unnamed
+  `place` stays "<Venue> in <where>" (run from `stays.refresh`). `chapters.station` column
+  (`station_near` ≤25 km of a bases.tsv entry, short alias), move milestones "PCS to <station>"
+  with "from <previous> after <span>" (`_span_words`); timeline shows 🎖 station; `ask.library_summary`
+  chapters carry `duty_station`.
 - **Name hints + photographer** (v0.73.0): `namehints.hints` (texts: assets.title, non-generic
   file stems, descriptions.text, manual album titles, locked event titles; capitalised words minus
   STOP and place words; per unnamed group ≥2 photos, share ≥0.15, lift ≥3; `same_as` when the name

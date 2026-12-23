@@ -387,6 +387,14 @@ program only. Your photos and settings are kept.
   for good; **Look again** searches for new ones. You can also name a spot yourself from the
   location picker's map pin (★ Save the pin as a named place). Photos keep their own GPS; the
   place is a label on top.
+- **What kind of place a spot is:** "A spot in St Robert" becomes "Zoo in St Robert",
+  "Playground in …", "Church in …" when the AI captions of the photos taken there agree on what
+  it is (thirty kinds of venue, from aquarium to flight line). No venue database and nothing
+  online: the pictures say what the place is. A name you give a place is never touched.
+- **Duty stations:** a chapter whose home sits beside a base (Dover AFB, Ramstein AB, Fort
+  Leonard Wood…) carries that station on the Timeline, the move between two becomes a "PCS to
+  Ramstein AB" milestone with "from Dover AFB after 2 years 3 months", and Ask knows each
+  chapter's duty station.
 - **Name hints:** when a first name keeps appearing in the captions you typed, the text readable
   in the picture (a birthday banner), a hand-picked album title or an event title around an
   unnamed face group, and rarely elsewhere, the People tab shows "Maybe Emma?" on that group

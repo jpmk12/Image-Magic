@@ -51,11 +51,31 @@ CREATE TABLE IF NOT EXISTS milestones (
 VISIBLE = "missing = 0 AND duplicate_of IS NULL AND kind = 'photo'"
 
 
+STATION_COLUMNS = {"station": "TEXT"}       # the base this home sits on or beside, for a life of duty stations
+STATION_KM = 25.0
+
+
 def ensure_schema(conn: sqlite3.Connection) -> None:
-    from .catalog import run_script
+    from .catalog import run_script, _missing, _add_columns
     run_script(conn, SCHEMA)
+    if _missing(conn, "chapters", STATION_COLUMNS):
+        _add_columns(conn, "chapters", STATION_COLUMNS)
+        conn.commit()
     from . import faces
     faces.ensure_schema(conn)   # milestones look at people
+
+
+def station_near(lat: float | None, lon: float | None) -> str | None:
+    """The nearest military installation within STATION_KM of a home, by its short name."""
+    if lat is None or lon is None:
+        return None
+    from . import places
+    best = None
+    for b in places._bases():
+        d = places.haversine_km(lat, lon, b["lat"], b["lon"])
+        if d <= STATION_KM and (best is None or d < best[0]):
+            best = (d, b["aliases"][0] if b["aliases"] else b["name"])
+    return best[1] if best else None
 
 
 def _month(ts: str) -> str:
@@ -187,17 +207,18 @@ def rebuild_chapters(conn: sqlite3.Connection) -> int:
                 AND lat IS NOT NULL ORDER BY taken_at LIMIT 1 OFFSET ?""",
             (start, after, max(0, n // 2 - 1))).fetchone()
         years = f"{start[:4]}–{end[:4]}" if start[:4] != end[:4] else start[:4]
+        station = station_near(seg["lat"], seg["lon"])
         cid = existing.get((seg["key"], start[:7]))
         if cid:
             conn.execute("UPDATE chapters SET title = ?, subtitle = ?, start_at = ?, end_at = ?, lat = ?, lon = ?, "
-                         "cover_id = COALESCE(cover_id, ?), photo_count = ? WHERE id = ?",
-                         (seg["label"], years, start, end, seg["lat"], seg["lon"], cover[0] if cover else None, n, cid))
+                         "cover_id = COALESCE(cover_id, ?), photo_count = ?, station = ? WHERE id = ?",
+                         (seg["label"], years, start, end, seg["lat"], seg["lon"], cover[0] if cover else None, n, station, cid))
             kept.add(cid)
         else:
             cur = conn.execute(
-                "INSERT INTO chapters (title, subtitle, start_at, end_at, place_key, lat, lon, cover_id, photo_count, auto) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)",
-                (seg["label"], years, start, end, seg["key"], seg["lat"], seg["lon"], cover[0] if cover else None, n))
+                "INSERT INTO chapters (title, subtitle, start_at, end_at, place_key, lat, lon, cover_id, photo_count, auto, station) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)",
+                (seg["label"], years, start, end, seg["key"], seg["lat"], seg["lon"], cover[0] if cover else None, n, station))
             kept.add(cur.lastrowid)
         made += 1
     for cid in existing.values():
@@ -205,6 +226,19 @@ def rebuild_chapters(conn: sqlite3.Connection) -> int:
             conn.execute("DELETE FROM chapters WHERE id = ?", (cid,))
     conn.commit()
     return made
+
+
+def _span_words(start: str, end: str) -> str:
+    try:
+        days = (date.fromisoformat(end[:10]) - date.fromisoformat(start[:10])).days
+    except ValueError:
+        return ""
+    months = round(days / 30.4)
+    if months < 1:
+        return ""
+    y, m = divmod(months, 12)
+    bits = ([f"{y} year{'s' if y != 1 else ''}"] if y else []) + ([f"{m} month{'s' if m != 1 else ''}"] if m else [])
+    return " ".join(bits)
 
 
 def rebuild_milestones(conn: sqlite3.Connection) -> int:
@@ -215,10 +249,17 @@ def rebuild_milestones(conn: sqlite3.Connection) -> int:
     if first:
         found.append({"key": "first-photo", "date": first["taken_at"][:10], "kind": "first",
                       "title": "Your first photo", "asset_id": first["id"]})
-    chapters = conn.execute("SELECT id, title, start_at, cover_id FROM chapters ORDER BY start_at").fetchall()
-    for ch in chapters[1:]:
+    chapters = conn.execute("SELECT id, title, start_at, end_at, cover_id, station FROM chapters ORDER BY start_at").fetchall()
+    for prev, ch in zip(chapters, chapters[1:]):
+        there = _span_words(prev["start_at"], prev["end_at"])
+        if ch["station"]:
+            title = f"PCS to {ch['station']}"
+            detail = f"from {prev['station'] or prev['title']}" + (f" after {there}" if there else "")
+        else:
+            title = f"Moved to {ch['title']}"
+            detail = f"from {prev['station'] or prev['title']}" + (f" after {there}" if there else "")
         found.append({"key": f"move:{ch['start_at'][:7]}", "date": ch["start_at"], "kind": "move",
-                      "title": f"Moved to {ch['title']}", "asset_id": ch["cover_id"]})
+                      "title": title, "detail": detail, "asset_id": ch["cover_id"]})
     # People: first photo of each named person.
     for p in conn.execute("SELECT id, name FROM persons WHERE name IS NOT NULL AND hidden = 0").fetchall():
         r = conn.execute(

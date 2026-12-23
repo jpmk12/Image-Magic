@@ -52,7 +52,7 @@ def test_milestones(life):
     conn, _ = life
     ms = {r["key"]: dict(r) for r in conn.execute("SELECT * FROM milestones")}
     assert ms["first-photo"]["date"] == "2018-01-10"
-    assert ms["move:2020-01"]["title"].startswith("Moved to") and "Germany" in ms["move:2020-01"]["title"]
+    assert ms["move:2020-01"]["title"] == "PCS to Ramstein AB" and ms["move:2020-01"]["detail"].startswith("from Dover AFB")
     assert "Jordan" in ms["trip-year:2019"]["title"] and "Japan" in ms["trip-year:2020"]["title"]
     assert ms["busy-day:2018"]["date"] == "2018-07-04" and "20 photos" in ms["busy-day:2018"]["detail"]
     chapters.set_milestone_state(conn, ms["busy-day:2018"]["id"], "dismissed")
@@ -91,3 +91,15 @@ def test_timeline_api_and_filters(life):
         assert get("/api/photos?day=2018-07-04")["total"] == 20
     finally:
         srv.shutdown()
+
+
+def test_duty_stations_and_pcs_milestones(life):
+    """A home beside a base names the chapter's station, and the move between two bases is a PCS."""
+    conn, lib = life
+    chs = conn.execute("SELECT title, station FROM chapters ORDER BY start_at").fetchall()
+    assert [c["station"] for c in chs] == ["Dover AFB", "Ramstein AB"]
+    m = conn.execute("SELECT title, detail FROM milestones WHERE kind = 'move'").fetchone()
+    assert m["title"] == "PCS to Ramstein AB" and m["detail"].startswith("from Dover AFB after 2 years")
+    assert chapters.station_near(-45.0, -70.0) is None           # Patagonia: no base within 25 km
+    from image_magic import ask
+    assert ask.library_summary(conn)["chapters"][0]["duty_station"] == "Dover AFB"

@@ -3287,7 +3287,7 @@ async function loadTimeline() {
       await api("/api/timeline/chapter", { id: ch.id, title: name }).catch(e => toast(e.message)); loadTimeline();
     };
     const sub = document.createElement("div"); sub.className = "s";
-    sub.textContent = `${fmtDate(ch.start_at)} – ${fmtDate(ch.end_at)} · ${fmt(ch.photo_count)} photos${ch.auto === 0 ? " · edited" : ""}`;
+    sub.textContent = `${ch.station ? "🎖 " + ch.station + " · " : ""}${fmtDate(ch.start_at)} – ${fmtDate(ch.end_at)} · ${fmt(ch.photo_count)} photos${ch.auto === 0 ? " · edited" : ""}`;
     const stb = document.createElement("button"); stb.className = "btn"; stb.textContent = "✍ Story"; stb.style.marginLeft = "auto";
     stb.onclick = () => openStory("chapter", ch.id, ch.title);
     const hb = document.createElement("button"); hb.className = "btn"; hb.textContent = "🏠 At home"; hb.title = "A year at home, season by season";

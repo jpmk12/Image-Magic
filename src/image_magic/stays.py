@@ -206,7 +206,9 @@ def assign(conn: sqlite3.Connection) -> int:
 
 def refresh(conn: sqlite3.Connection) -> dict:
     added = detect(conn)
-    return {"added": added, "assigned": assign(conn)}
+    assigned = assign(conn)
+    from . import venues
+    return {"added": added, "assigned": assigned, "venues": venues.refresh(conn)}
 
 
 def listing(conn: sqlite3.Connection) -> list[dict]:
