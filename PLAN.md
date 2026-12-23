@@ -368,6 +368,12 @@ Service features (flying log, squadron yearbook) slot into S2 (log) and S9 (year
   pages for index/chapters/trips/events/albums (+ years with everything), stories and
   milestones inline, optional voice notes; `archive` job with progress; Home panel.
 - Phase 6 complete.
+- **Trip routes** (v0.75.0): `route.route(conn, trip)` → home (chapter at trip start, else home
+  stay), located stops (`curate.stops`), legs out / between / back with km, hours, mode
+  (`_mode`: local <3 km, flight ≥150 km at ≥180 km/h or ≥1500 km, drive ≥8 km/h or ≥15 km, else
+  walk), `via` airfields from bases.tsv within 40 km; `sentence` for stories. GET
+  `/api/curate/route?trip`; `/api/trips` adds `route` line (`browse.trip_route_lines`); 🗺 Route
+  dialog with legs and a Leaflet map; `ask.story_context` trip head carries `route`.
 - **Venues + duty stations** (v0.74.0): `venues.VENUES` (kind → label, caption words),
   `venues.guess(conn, ids)` (≥3 described photos, ≥30% share), `venues.refresh` renames unnamed
   `place` stays "<Venue> in <where>" (run from `stays.refresh`). `chapters.station` column

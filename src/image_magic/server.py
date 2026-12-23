@@ -497,7 +497,7 @@ def make_handler(app: App):
                 if path == "/api/facets":
                     return self._json(200, app.cached("facets", conn, lambda: browse.facets(conn)))
                 if path == "/api/trips":
-                    return self._json(200, browse.trips(conn))
+                    return self._json(200, app.cached("trips", conn, lambda: browse.trip_route_lines(conn, browse.trips(conn)), ttl=600))
                 if path == "/api/home":
                     from . import home
                     return self._json(200, app.cached(f"home:{q.get('chapter')}", conn, lambda: home.story(conn, int(q.get("chapter") or 0)), ttl=600))
@@ -526,6 +526,12 @@ def make_handler(app: App):
                 if path == "/api/albums/suggest":
                     from . import albumideas
                     return self._json(200, albumideas.suggest_for_album(conn, str(settings.db), int(q.get("album") or 0)))
+                if path == "/api/curate/route":
+                    from . import route
+                    try:
+                        return self._json(200, route.route(conn, int(q.get("trip") or 0)))
+                    except ValueError as e:
+                        return self._json(404, {"error": str(e)})
                 if path == "/api/curate/stops":
                     from . import curate
                     return self._json(200, curate.stops(conn, int(q.get("trip") or 0)))

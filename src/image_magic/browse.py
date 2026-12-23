@@ -250,6 +250,17 @@ def by_ids(conn: sqlite3.Connection, ids: list[int]) -> list[dict]:
     return [by[i] for i in ids if i in by]
 
 
+def trip_route_lines(conn: sqlite3.Connection, trips_: list[dict]) -> list[dict]:
+    """Add a one-line route ('9,600 km · 2 flights · 1 drive') to each trip for the cards."""
+    from . import route
+    for t in trips_:
+        try:
+            t["route"] = route.route(conn, t["id"])["line"]
+        except Exception:
+            t["route"] = ""
+    return trips_
+
+
 def photo_detail(conn: sqlite3.Connection, asset_id: int) -> dict | None:
     row = conn.execute(
         """SELECT a.id, a.path, a.kind, a.taken_at, a.city, a.region, a.country, a.lat, a.lon,

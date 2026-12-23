@@ -387,6 +387,11 @@ program only. Your photos and settings are kept.
   for good; **Look again** searches for new ones. You can also name a spot yourself from the
   location picker's map pin (★ Save the pin as a named place). Photos keep their own GPS; the
   place is a label on top.
+- **The route of a trip:** every trip card gets "9,600 km · 2 flights · 1 drive", and 🗺 Route
+  shows where you left from (the home you were living in), each leg between stops as a flight,
+  a drive or a walk (from the distance and the time between the last photo at one stop and the
+  first at the next), the airfields a flight used, and the way home, drawn on a map. The trip
+  story knows the route too.
 - **What kind of place a spot is:** "A spot in St Robert" becomes "Zoo in St Robert",
   "Playground in …", "Church in …" when the AI captions of the photos taken there agree on what
   it is (thirty kinds of venue, from aquarium to flight line). No venue database and nothing

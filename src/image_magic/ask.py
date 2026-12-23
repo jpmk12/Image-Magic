@@ -146,8 +146,10 @@ def story_context(conn: sqlite3.Connection, kind: str, ident: int) -> dict:
         if not row:
             raise ValueError("Unknown trip")
         params = {"trip": ident}
+        from . import route
         head = {"what": "trip", "title": row["title"], "places": row["subtitle"],
-                "start": row["start_at"][:10], "end": row["end_at"][:10], "photos": row["photo_count"]}
+                "start": row["start_at"][:10], "end": row["end_at"][:10], "photos": row["photo_count"],
+                "route": route.sentence(conn, ident) or None}
     elif kind == "chapter":
         row = conn.execute("SELECT * FROM chapters WHERE id = ?", (ident,)).fetchone()
         if not row:

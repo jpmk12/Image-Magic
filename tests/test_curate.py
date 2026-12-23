@@ -141,3 +141,26 @@ def test_trip_editing(library):  # noqa: F811
     places.rebuild_trips(conn)
     assert "Jordan" not in {t["title"] for t in browse.trips(conn)}
     assert conn.execute("SELECT COUNT(*) FROM assets WHERE path LIKE 'jo/%' AND missing = 0").fetchone()[0] == 13
+
+
+def test_route_from_home_through_stops_and_back(library):  # noqa: F401,F811
+    """Dover → Amman by air, Amman → Petra by road, and home again; the story gets the sentence."""
+    from image_magic import ask, chapters, route
+    conn, result, lib = library
+    chapters.rebuild(conn)
+    t = _jordan(conn)
+    r = route.route(conn, t["id"])
+    assert r["home"]["title"] == "Dover AFB"
+    assert [s["title"].split(",")[0] for s in r["stops"]] == ["Amman", "Petra"]
+    modes = [(l["kind"], l["mode"]) for l in r["legs"]]
+    assert modes == [("out", "flight"), ("between", "drive"), ("back", "flight")]
+    out, between = r["legs"][0], r["legs"][1]
+    assert 9000 < out["km"] < 10500 and out["via"] == []                  # Dover AFB is the start itself, not a "via"
+    assert 150 < between["km"] < 260 and between["hours"] == 12.0 and "via" not in between
+    assert r["flights"] == 2 and r["drives"] == 1 and r["summary"] == "Dover AFB → Amman → Petra → Dover AFB"
+    assert r["line"].endswith("km · 2 flights · 1 drive")
+    s = route.sentence(conn, t["id"])
+    assert s.startswith("Dover AFB → Amman (flight,") and "Petra (drive," in s
+    assert ask.story_context(conn, "trip", t["id"])["route"] == s
+    assert browse.trip_route_lines(conn, browse.trips(conn))[0]["route"]
+    assert route._mode(2, 1) == "local" and route._mode(40, 0.5) == "drive" and route._mode(5, 1.5) == "walk" and route._mode(900, 2) == "flight"

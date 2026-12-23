@@ -1140,6 +1140,17 @@
   </div>
 </div>
 
+<div class="story share hidden" id="route">
+  <div class="card" style="width:min(1000px,100%)">
+    <div class="row dlg-head" style="justify-content:space-between"><h2 id="route-title" style="margin:0">Route</h2><button class="btn" id="route-close">✕</button></div>
+    <p class="small" id="route-summary" style="margin:4px 0 8px"></p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+      <div id="route-legs" style="max-height:60vh;overflow:auto"></div>
+      <div id="route-map" style="height:60vh;min-height:320px;border-radius:12px;background:var(--soft)"></div>
+    </div>
+    <p class="small muted" style="margin:8px 0 0">Worked out from the photos' times and places: the speed between the last photo at one stop and the first at the next says whether it was a flight, a drive or a walk. Home is the chapter you were living in at the time.</p>
+  </div>
+</div>
 <div class="story share hidden" id="stops">
   <div class="card" style="width:min(1000px,100%)">
     <div class="row dlg-head" style="justify-content:space-between"><h2 id="stops-title" style="margin:0">Stops</h2><button class="btn" id="stops-close">✕</button></div>
@@ -3728,6 +3739,36 @@ async function openStops(t, all) {
   if (!stops.length) list.textContent = "This trip has no photos.";
 }
 $("#stops-close").onclick = () => $("#stops").classList.add("hidden");
+const routeUi = { map: null, layers: [] };
+async function openRoute(t) {
+  $("#route-title").textContent = `${t.title}: the route`; $("#route").classList.remove("hidden");
+  const list = $("#route-legs"); list.replaceChildren(Object.assign(document.createElement("p"), { className: "muted", textContent: "Working it out…" }));
+  let r; try { r = await api(`/api/curate/route?trip=${t.id}`); } catch (e) { list.textContent = e.message; return; }
+  list.replaceChildren();
+  $("#route-summary").textContent = r.legs.length ? `${r.summary} · ${r.line}` : "Not enough located photos to work out a route. Give the stops a location first.";
+  const ICON = { flight: "✈", drive: "🚗", walk: "🚶", local: "·" };
+  for (const l of r.legs) {
+    const row = document.createElement("div"); row.className = "row"; row.style.cssText = "gap:10px;padding:6px 0;border-bottom:1px solid var(--line)";
+    const ic = document.createElement("span"); ic.style.cssText = "font-size:20px;width:28px;text-align:center"; ic.textContent = ICON[l.mode] || "·";
+    const txt = document.createElement("div"); txt.style.flex = "1";
+    const h = document.createElement("div"); h.innerHTML = `<b></b> → <b></b>`; h.querySelectorAll("b")[0].textContent = l.from; h.querySelectorAll("b")[1].textContent = l.to;
+    const d = document.createElement("div"); d.className = "small muted";
+    d.textContent = [`${l.mode === "flight" ? "Flight" : l.mode === "drive" ? "Drive" : l.mode === "walk" ? "On foot" : "Nearby"}, ${fmt(l.km)} km`, l.hours ? `${l.hours} h between the last photo there and the first here` : "", (l.via && l.via.length) ? "via " + l.via.join(" and ") : "", l.kind === "out" ? "leaving home" : l.kind === "back" ? "heading home" : ""].filter(Boolean).join(" · ");
+    txt.append(h, d); row.append(ic, txt); list.append(row);
+  }
+  if (typeof L === "undefined") return;
+  if (!routeUi.map) { routeUi.map = L.map("route-map", { zoomControl: true, attributionControl: false }); L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18 }).addTo(routeUi.map); }
+  routeUi.layers.forEach(x => routeUi.map.removeLayer(x)); routeUi.layers = [];
+  const pts = [];
+  for (const l of r.legs) {
+    const seg = L.polyline([[l.from_lat, l.from_lon], [l.to_lat, l.to_lon]], { color: l.mode === "flight" ? "#2563eb" : l.mode === "drive" ? "#b45309" : "#0f766e", weight: l.mode === "flight" ? 2 : 4, dashArray: l.mode === "flight" ? "6 8" : null }).addTo(routeUi.map);
+    routeUi.layers.push(seg); pts.push([l.from_lat, l.from_lon], [l.to_lat, l.to_lon]);
+  }
+  for (const s of r.stops) { const m = L.circleMarker([s.lat, s.lon], { radius: 6, color: "#0f766e", fillOpacity: .9 }).bindTooltip(`${s.index}. ${s.title}`).addTo(routeUi.map); routeUi.layers.push(m); pts.push([s.lat, s.lon]); }
+  if (r.home) { const m = L.circleMarker([r.home.lat, r.home.lon], { radius: 7, color: "#be185d", fillOpacity: .9 }).bindTooltip("Home: " + r.home.title).addTo(routeUi.map); routeUi.layers.push(m); pts.push([r.home.lat, r.home.lon]); }
+  setTimeout(() => { routeUi.map.invalidateSize(); if (pts.length) routeUi.map.fitBounds(pts, { padding: [24, 24] }); }, 50);
+}
+$("#route-close").onclick = () => $("#route").classList.add("hidden");
 async function openAlbumMore(a) {
   sugg.trip = null; sugg.album = a.id;
   $("#sugg-title").textContent = `More photos for ${a.title}?`; $("#sugg-note").textContent = ""; $("#sugg-grid").replaceChildren();
@@ -4116,7 +4157,7 @@ async function loadTrips() {
     const start = new Date(t.start_at), end = new Date(t.end_at);
     const opts = { month: "short", day: "numeric", year: "numeric" };
     const when = document.createElement("div"); when.className = "small";
-    when.textContent = `${start.toLocaleDateString(undefined, opts)} – ${end.toLocaleDateString(undefined, opts)} · ${fmt(t.photo_count)} items`;
+    when.textContent = `${start.toLocaleDateString(undefined, opts)} – ${end.toLocaleDateString(undefined, opts)} · ${fmt(t.photo_count)} items${t.route ? " · " + t.route : ""}`;
     body.append(title, sub, when); b.append(img, body);
     b.onclick = () => { showTab("photos"); setFilters({ trip: t.id, tripTitle: `${t.title}, ${start.toLocaleDateString(undefined, { month: "short", year: "numeric" })}` }); };
     const play = document.createElement("button"); play.className = "btn primary"; play.textContent = "▶ Replay";
@@ -4134,7 +4175,9 @@ async function loadTrips() {
     tl.style.margin = "0 14px 12px"; tl.onclick = ev => { ev.stopPropagation(); openTell({ trip: t.id }, t.title); };
     const sp = document.createElement("button"); sp.className = "btn"; sp.textContent = "📍 Stops"; sp.title = "The trip as a sequence of places: move, split or locate a whole stop at once";
     sp.style.margin = "0 14px 12px"; sp.onclick = ev => { ev.stopPropagation(); openStops(t, list); };
-    const rowb = document.createElement("div"); rowb.className = "row"; rowb.append(play, st, tl, sp, more, bk, ed);
+    const rt = document.createElement("button"); rt.className = "btn"; rt.textContent = "🗺 Route"; rt.title = "Where you left from, every leg between stops (flight, drive, walk) and the way home, on a map";
+    rt.style.margin = "0 14px 12px"; rt.onclick = ev => { ev.stopPropagation(); openRoute(t); };
+    const rowb = document.createElement("div"); rowb.className = "row"; rowb.append(play, st, tl, sp, rt, more, bk, ed);
     b.append(rowb);
     return b;
   }));
